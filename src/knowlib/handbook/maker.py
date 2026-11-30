@@ -633,10 +633,11 @@ def _sign_last_page(pdf: Path, text: str | list, colour: str = "#8a8285", size: 
 
 
 def _export(out: Path, cfg: dict | None = None, root: Path | None = None, *, title: str = "",
-            date: str = "") -> str | None:
+            date: str = "", body: str | None = None) -> str | None:
     """Pandoc writes MathML and Chrome prints it; WeasyPrint does not render MathML. The library's
     handbook.style_file replaces the default style; its signature goes in every page's footer (a page
-    margin box, beside the page number) and, with the tagline, at the end."""
+    margin box, beside the page number) and, with the tagline, at the end. body: the text to print
+    when it is not handbook.md as written (the book without its links into the library)."""
     if not shutil.which("pandoc") or not CHROME.exists():
         return None
     import html
@@ -676,10 +677,11 @@ def _export(out: Path, cfg: dict | None = None, root: Path | None = None, *, tit
         lines.append(f'<p class="kl-subtitle">{html.escape(" · ".join(p for p in parts if p))}</p>')
     if hb.get("byline"):
         lines.append(f'<p class="kl-byline">{html.escape(str(hb["byline"]))}</p>')
-    if lines:
-        md = (out / "handbook.md").read_text(encoding="utf-8")
-        block = "\n" + "\n".join(lines) + "\n"
-        md = re.sub(r"^(# .+)$", lambda m: m.group(1) + "\n" + block, md, count=1, flags=re.M)
+    if lines or body is not None:
+        md = body if body is not None else (out / "handbook.md").read_text(encoding="utf-8")
+        if lines:
+            block = "\n" + "\n".join(lines) + "\n"
+            md = re.sub(r"^(# .+)$", lambda m: m.group(1) + "\n" + block, md, count=1, flags=re.M)
         (out / ".print.md").write_text(md, encoding="utf-8")
         source = ".print.md"
     name = pdf_name(title, date, course) if title else "handbook.pdf"
@@ -881,8 +883,21 @@ def finish_lecture(out: Path, meta: dict) -> dict:
     review += ["", "## Slides the OCR check flagged", ""]
     review += [f"- Slide {s.n} ({s.start})" for s in flagged] or ["None."]
     (out / "review.md").write_text("\n".join(review) + "\n", encoding="utf-8")
-    return {"lecture": lecture.title, "issues": len(issues), "flagged": len(flagged),
-            "output": str(out), "pdf": _export(out, cfg, _library_root(folder), title=lecture.title, date=lecture.date)}
+    made = 0
+    if hb.get("source_links", True):                       # after the checks: they read the book as it is shared
+        from .links import documents, link_sources
+        linked, made = link_sources(book, documents(lecture.slides, _document_folders(lecture), out))
+        if made:
+            (out / "handbook.md").write_text(linked, encoding="utf-8")
+    return {"lecture": lecture.title, "issues": len(issues), "flagged": len(flagged), "source_links": made,
+            "output": str(out), "pdf": _export(out, cfg, _library_root(folder), title=lecture.title,
+                                               date=lecture.date, body=book)}
+
+
+def _document_folders(lecture: Lecture) -> list[Path]:
+    """Where a lecture's documents are: beside its Markdown, or in the folder it was ingested from."""
+    root = _library_root(lecture.folder)
+    return [lecture.folder, *([root / lecture.original] if root and lecture.original else [])]
 
 
 def document_page(lecture: Lecture, s: Slide) -> str:
@@ -890,8 +905,7 @@ def document_page(lecture: Lecture, s: Slide) -> str:
     the lecture was ingested from)."""
     import pymupdf
     from ..pdftext import page_text
-    root = _library_root(lecture.folder)
-    for folder in [lecture.folder, *([root / lecture.original] if root and lecture.original else [])]:
+    for folder in _document_folders(lecture):
         pdf = Path(folder) / s.document
         if s.document and pdf.exists():
             try:

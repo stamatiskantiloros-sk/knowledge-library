@@ -194,3 +194,103 @@ def test_pages_checked_by_eye_win(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="no screen 7"):
         sm.relabel(md, tmp_path, ocr=lambda p: "")
+
+
+# ---- links from the handbook to the document pages it cites ------------------------------------
+
+def blank_pdf(path, pages):
+    import pymupdf
+    doc = pymupdf.open()
+    for _ in range(pages):
+        doc.new_page()
+    doc.save(path)
+
+
+def linked_library(tmp_path):
+    from knowlib.handbook.links import documents
+    lec = tmp_path / "Lecture 2"
+    lec.mkdir()
+    blank_pdf(lec / "2-2 Layout (v2).pdf", 19)
+    blank_pdf(lec / "2-1_Design.pdf", 34)
+    out = tmp_path / "Handbooks" / "lecture-2"
+    out.mkdir(parents=True)
+    ss = [Slide(87, "1:48:08", "1:49:39", cite="deck 2-2, slide 16", document="2-2 Layout (v2).pdf", page=16),
+          Slide(6, "06:49", "13:19", cite="deck 2-1, slide 3", document="2-1_Design.pdf", page=3),
+          Slide(9, "13:19", "14:00", cite="handout, page 2", document="not-there.pdf", page=2),
+          Slide(93, "1:53:07", "1:53:10")]
+    return documents(ss, [lec], out)
+
+
+def test_documents_are_linked_by_a_path_from_the_handbook(tmp_path):
+    assert linked_library(tmp_path) == {"deck 2-2": ("../../Lecture%202/2-2%20Layout%20%28v2%29.pdf", 19),
+                                        "deck 2-1": ("../../Lecture%202/2-1_Design.pdf", 34)}
+
+
+def test_cited_pages_link_to_the_page_of_the_document(tmp_path):
+    from knowlib.handbook.links import link_sources
+    docs = linked_library(tmp_path)
+    a, b = "../../Lecture%202/2-2%20Layout%20%28v2%29.pdf", "../../Lecture%202/2-1_Design.pdf"
+    text = "\n".join(["A fact (deck 2-2, slide 16).", "*Deck 2-2, slides 13–16*", "Two (deck 2-2, slides 16, 18).",
+                      "Mixed (deck 2-1, slide 26; deck 2-2, slide 1).", "| x | (deck 2-1, slide 3) |"])
+    out, made = link_sources(text, docs)
+    assert out.splitlines() == [
+        f"A fact ([deck 2-2, slide 16]({a}#page=16)).",
+        f"*[Deck 2-2, slides 13–16]({a}#page=13)*",
+        f"Two (deck 2-2, slides [16]({a}#page=16), [18]({a}#page=18)).",
+        f"Mixed ([deck 2-1, slide 26]({b}#page=26); [deck 2-2, slide 1]({a}#page=1)).",
+        f"| x | ([deck 2-1, slide 3]({b}#page=3)) |"]
+    assert made == 7
+    assert link_sources(out, docs) == (out, 0)                       # finishing again adds nothing
+
+
+def test_only_what_is_certain_is_linked(tmp_path):
+    from knowlib.handbook.links import link_sources
+    docs = linked_library(tmp_path)
+    a = "../../Lecture%202/2-2%20Layout%20%28v2%29.pdf"
+    same = ["![Deck 2-2, slide 16](assets/fig_016.svg)",              # an image's alt text
+            "## Deck 2-2, slide 16",                                  # a heading
+            "A page the file lacks (deck 2-2, slide 40).",            # 19 pages
+            "A file that is not there (handout, page 2).",
+            "No document (shown in class at 1:53:07).",
+            "```\n(deck 2-2, slide 16)\n```",
+            "Another deck (deck 2-22, slide 3) and (mydeck 2-2, slide 3)."]
+    for line in same:
+        assert link_sources(line, docs) == (line, 0), line
+    # a number that words follow is not a page, and a time is not one either
+    assert link_sources("(deck 2-2, slide 4, 3 machines)", docs)[0] == f"([deck 2-2, slide 4]({a}#page=4), 3 machines)"
+    assert link_sources("(deck 2-2, slide 16, 14:32)", docs)[0] == f"([deck 2-2, slide 16]({a}#page=16), 14:32)"
+    assert link_sources("(deck 2-2, slide 16)", {}) == ("(deck 2-2, slide 16)", 0)
+
+
+def test_finish_links_the_handbook_and_prints_the_pdf_without_links(tmp_path, monkeypatch):
+    import json
+    from PIL import Image
+    from knowlib.handbook import maker
+    lec = tmp_path / "Lecture 3"
+    (lec / "assets").mkdir(parents=True)
+    Image.new("RGB", (40, 30), "white").save(lec / "assets" / "f.jpg")
+    blank_pdf(lec / "3_Capacity.pdf", 5)
+    (lec / "Lecture 3.lecture.md").write_text(
+        "---\ntitle: T\n---\n## Slide 1 (00:00–01:10)\n"
+        "![Slide 1](assets/f.jpg) · [full resolution](assets/f.jpg)\n"
+        "**From:** deck 3, slide 4 · 3_Capacity.pdf p. 4 (page counter) · [page image](assets/pages/3_Capacity-004.png)\n\n"
+        "**On slide:**\n\nCapacity is the maximum rate of output.\n\n**Spoken:**\n\n[00:01] Capacity is a rate.\n",
+        encoding="utf-8")
+    out = tmp_path / "Handbooks" / "lecture-3"
+    out.mkdir(parents=True)
+    (out / ".lecture.json").write_text(json.dumps({"folder": str(lec / "Lecture 3.lecture.md"), "source_id": "s", "key": "k"}))
+    (out / "brief.md").write_text("Capacity is the maximum rate of output.", encoding="utf-8")
+    (out / "draft.md").write_text("# T\n\nCapacity is the maximum rate of output (slide 1).\n\n*Slide 1*\n", encoding="utf-8")
+    printed = {}
+    monkeypatch.setattr(maker, "_export", lambda out, *a, body=None, **k: printed.update(body=body))
+    result = maker.finish(tmp_path / "Handbooks")[0]
+    book = (out / "handbook.md").read_text(encoding="utf-8")
+    assert result["source_links"] == 2
+    assert "([deck 3, slide 4](../../Lecture%203/3_Capacity.pdf#page=4))" in book
+    assert "*[Deck 3, slide 4](../../Lecture%203/3_Capacity.pdf#page=4)*" in book
+    assert "](" not in printed["body"] and "(deck 3, slide 4)" in printed["body"] and "*Deck 3, slide 4*" in printed["body"]
+
+    (lec / "_knowlib").mkdir()                                       # the library turns the links off
+    (lec / "_knowlib" / "config.yaml").write_text("handbook: {source_links: false}\n", encoding="utf-8")
+    assert maker.finish(tmp_path / "Handbooks")[0]["source_links"] == 0
+    assert "](" not in (out / "handbook.md").read_text(encoding="utf-8")

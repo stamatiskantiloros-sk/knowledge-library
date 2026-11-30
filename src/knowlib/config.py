@@ -113,6 +113,8 @@ DEFAULTS: dict[str, Any] = {
         "signature": None,                   # a line at the foot of every page and at the end
         "tagline": None,                     # a line printed at the end
         "show_times": True,                  # recording times in slide captions and section endings
+        "source_links": True,                # handbook.md links each cited document page ("deck 3, slide 16") to
+                                             # the PDF beside the lecture, for Obsidian; the PDF carries no links
         "theme": None,                       # the look, set by `knowlib style`: palette, main, accent, tint,
                                              # body_font, heading_font, headings, table_header, boxes, box_fill,
                                              # line_weight. It wins over style_file and drives the figures.

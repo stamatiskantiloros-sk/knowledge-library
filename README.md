@@ -6,7 +6,7 @@
 
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-informational)
-![Tests: 210](https://img.shields.io/badge/tests-210-brightgreen)
+![Tests: 214](https://img.shields.io/badge/tests-214-brightgreen)
 ![Platform: macOS · Linux](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Linux-lightgrey)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Commands](#commands) · [Model roles](#model-roles) · [Handbooks](#handbooks) · [Docs](#documentation)
@@ -223,7 +223,7 @@ One book per lecture, made in three steps:
 2. **Write.** An agent writes the draft from the brief. It opens the image of every flagged, table, formula or chart slide, and logs each correction.
 3. **Finish.** knowlib checks the draft for numbers no source supports, uneven tables, lost table rows, sentences more absolute than their source, and personal information in text and images; then it writes `handbook.md`, a `review.md` "To check" list, and the PDF.
 
-The PDF has two columns in the library's theme, with figures redrawn as searchable vectors, and is named after the lecture and its date. The writing rules keep the lecturer's hedges, scope and qualifiers, give both sides where the lecturer and a document disagree, and leave out the class's chatter and anyone's name. See [docs/handbook-design.md](docs/handbook-design.md).
+The PDF has two columns in the library's theme, with figures redrawn as searchable vectors, and is named after the lecture and its date. In `handbook.md` each cited document page ("deck 3, slide 16") links to that page of the PDF beside the lecture, for reading in Obsidian; the shared PDF carries no links. The writing rules keep the lecturer's hedges, scope and qualifiers, give both sides where the lecturer and a document disagree, and leave out the class's chatter and anyone's name. See [docs/handbook-design.md](docs/handbook-design.md).
 
 ## Documentation
 

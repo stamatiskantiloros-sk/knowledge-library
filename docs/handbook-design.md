@@ -212,7 +212,7 @@ Number comparison uses `numbers()` from `media/ocr.py`, which normalises Unicode
 
 It then writes:
 
-- `handbook.md`: the draft with `[[slide N]]` replaced by images copied into `assets/`.
+- `handbook.md`: the draft with `[[slide N]]` replaced by images copied into `assets/`, and each cited document page linked to its PDF (section 20).
 - `review.md`: To check, Corrections made from the images, Slides the OCR check flagged.
 - the PDF, named after the lecture and its date (section 19): pandoc produces standalone HTML with MathML, and headless Chrome or Chromium prints it. WeasyPrint is not used because it does not render MathML.
 
@@ -403,4 +403,5 @@ Lecture 2's first handbook cited "slide 87" and "slides 94–100", but its decks
 - **The brief.** Each screen shows its document page and that page's complete text: the page is the source, the screen says what was shown and when. Pages the lecture went through that no kept screen captured (scrolled past, or up while another frame was kept) are listed with their text, to cite as the brief names them.
 - **Citations.** The writer still cites screens by their number ("(slide 87)", "*Slides 84–87*"), so the checks that find a section's sources keep working. The finish step turns them into the documents and pages ("(deck 2-2, slide 16)", "*Deck 2-2, slides 13–16*"), merges pages of one document, and cites a screen with no document as "shown in class" (with its time when `show_times` is on). Captions and table captions follow. A `[[slide N]]` shows the page drawn from the document, not the screen.
 - **Unchanged.** A lecture recorded as audio and aligned to its deck from speech (Lecture 1) already numbers its slides by the deck, and is left as it is.
+- **Links** (`handbook/links.py`, `handbook.source_links`, on by default). In `handbook.md` each document citation opens the page it names: "(deck 3, slide 16)" links to `../../Lecture3/<deck>.pdf#page=16`, a path from the handbook's folder, so it works in Obsidian or any Markdown reader that has the library's folder. One page or one run of pages makes the whole citation the link; several runs are linked one by one. Only what is certain is linked: a document the screens were matched to, whose file is there, at a page the file has. Image captions, headings and "shown in class" stay plain, and so do the slide numbers of a lecture aligned to its deck from speech. The links are written last, after the checks, and the PDF is printed from the text without them: it is shared, and a path into the library leads nowhere on another machine. On Lecture 3 this made 69 links, each checked to open an existing page. Not yet tried in Obsidian itself.
 
