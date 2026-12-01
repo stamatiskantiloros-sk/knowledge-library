@@ -311,6 +311,10 @@ def test_remote_models_get_redacted_prompts_and_masked_images(tmp_path, monkeypa
             assert m.getpixel((80, 70)) == (0, 0, 0) and m.getpixel((80, 20)) == (255, 255, 255)
         with Image.open(img) as o:
             assert o.getpixel((80, 70)) == (255, 255, 255)        # the original is untouched
+        # one ingestor closes the cached guard; the next one reuses it and can still mask
+        prov.close()
+        again = prov.sendable(img)
+        assert again.exists() and again != img
         # masking that leaves personal information visible: nothing is sent
         monkeypatch.setattr(guard, "local_lines", lambda p, c: [email_line])
         prov._sendable.clear()

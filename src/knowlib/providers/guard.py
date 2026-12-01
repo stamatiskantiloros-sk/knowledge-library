@@ -109,6 +109,7 @@ class PrivacyGuard(VisionProvider):
             self._sendable[key] = Path(image)
             return Path(image)
         from PIL import Image, ImageDraw
+        self._tmp.mkdir(parents=True, exist_ok=True)   # close() removes it; the provider cache reuses this guard
         out = self._tmp / f"{len(self._sendable):04d}-{Path(image).stem}.png"
         with Image.open(image) as im:
             im = im.convert("RGB")
@@ -130,3 +131,4 @@ class PrivacyGuard(VisionProvider):
     def close(self) -> None:
         self.inner.close()
         shutil.rmtree(self._tmp, ignore_errors=True)
+        self._sendable.clear()                          # the masked copies are gone with the folder
