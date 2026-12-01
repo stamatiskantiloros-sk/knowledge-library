@@ -431,6 +431,15 @@ def test_alignment_offset_drift_and_pause(tmp_path):
     assert abs(m.segments[0].drift * 3600 - 2.0) < 0.5
 
 
+def test_alignment_drops_a_stray_first_point():
+    from knowlib.media.align import group_points
+    pts = [(15.0, 2907.2, 0.3)] + [(45.0 + 30 * i, -119.4, 0.8) for i in range(6)]
+    (g,) = group_points(pts, 0.5)                       # Lecture 4: one stray match at the start
+    assert len(g) == 6 and g[0][1] == -119.4
+    paused = [(15.0 + 30 * i, 4.0, 0.8) for i in range(4)] + [(135.0 + 30 * i, 24.0, 0.8) for i in range(4)]
+    assert [len(x) for x in group_points(paused, 0.5)] == [4, 4]   # a real pause still splits
+
+
 def test_udemy_style_srt(tmp_path):
     srt = tmp_path / "u.srt"
     srt.write_text("0\n1\n00:00:00,610 --> 00:00:09,310\nHi. In the previous lectures\n1\n\n2\n"
@@ -848,3 +857,26 @@ def test_part_video_found_far_into_its_audio(tmp_path):
     write_wav(tmp_path / "video.wav", 0.2 * src[600 * SR: 840 * SR])       # starts 10 min into the audio
     off, match = video_offset(tmp_path / "audio.wav", tmp_path / "video.wav", tmp_path)
     assert abs(off - 600) < 0.2 and match > 0.5
+
+
+def test_speech_recorded_before_the_video_is_kept(tmp_path):
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from knowlib.config import DEFAULTS
+    from knowlib.contract import SourceWriter
+    from knowlib.ingestors.media import MediaSessionIngestor
+    from knowlib.media.select import Kept
+    frame = tmp_path / "f.png"
+    Image.new("RGB", (40, 30), "white").save(frame)
+    kept = [Kept(0.0, 60.0, str(frame), "", "Quality Defined", "slide", "")]
+    segs = [{"start": -119.0, "end": -110.0, "text": "Said before the screen recording began."},   # Lecture 4
+            {"start": 5.0, "end": 9.0, "text": "On the first slide."}]
+    sess = SimpleNamespace(title="L", needs_alignment=False)
+    ing = MediaSessionIngestor.__new__(MediaSessionIngestor)
+    ing._deck, ing._checks = None, {}
+    md = ing._render(sess, segs, kept, SourceWriter(tmp_path / "sources", "x"), DEFAULTS, [], {})
+    head, slide1 = md.split("## Slide 1")
+    assert "## Before the first slide (to 00:00; the audio began 01:59 before the video)" in head
+    assert "Said before the screen recording began." in head and "On the first slide." in slide1

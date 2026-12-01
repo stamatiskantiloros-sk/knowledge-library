@@ -471,10 +471,13 @@ class MediaSessionIngestor(Ingestor):
             return "\n".join(lines)
 
         starts = [k.start for k in kept] + [float("inf")]
-        if starts[0] > 0:
-            pre = _paragraphs(segs, float("-inf"), starts[0], checks=self._checks)
-            if pre:
-                lines += ["", f"## Before the first slide (to {fmt_ts(starts[0])})", "", *[p + "\n" for p in pre]]
+        # speech before the first slide, including audio recorded before the video began (negative
+        # video time: its timestamps show as 00:00, which the privacy check still reads as speech)
+        pre = _paragraphs(segs, float("-inf"), starts[0], checks=self._checks)
+        if pre:
+            early = -min(s["start"] for s in segs)
+            note = f"; the audio began {fmt_ts(early)} before the video" if early >= 1 else ""
+            lines += ["", f"## Before the first slide (to {fmt_ts(starts[0])}{note})", "", *[p + "\n" for p in pre]]
         ext = Path(kept[0].frame).suffix
         for i, k in enumerate(kept, 1):
             name = f"frame_{i:03d}{ext}"

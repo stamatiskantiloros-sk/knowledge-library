@@ -121,6 +121,20 @@ def _fit(ts: np.ndarray, offs: np.ndarray) -> tuple[float, float, np.ndarray]:
     return float(b), float(drift), keep
 
 
+def group_points(pts: list[tuple], jump: float) -> list[list[tuple]]:
+    """Points (t, offset, confidence) split into segments at offset jumps confirmed by the next
+    point. Isolated outliers are dropped, the first point included: a lone stray match at the
+    start would otherwise become a segment of its own and send the opening minute elsewhere."""
+    groups: list[list[tuple]] = [[pts[0]]]
+    for i in range(1, len(pts)):
+        p, cur = pts[i], groups[-1]
+        if abs(p[1] - cur[-1][1]) <= jump:
+            cur.append(p)
+        elif i + 1 < len(pts) and abs(pts[i + 1][1] - p[1]) <= jump / 2:
+            groups.append([p])
+    return [g for g in groups if len(g) > 1] or groups
+
+
 def align(primary: Path, video_audio: Path, work: Path, cfg: dict) -> AlignmentMap:
     ac = cfg["alignment"]
     hz = int(ac.get("envelope_hz", 100))
@@ -164,18 +178,7 @@ def align(primary: Path, video_audio: Path, work: Path, cfg: dict) -> AlignmentM
                                      "points": 0, "windows": total, "warning": "no confident local points; coarse offset only"})
         return amap
 
-    # split into segments at offset jumps confirmed by the next point (isolated outliers are dropped)
-    groups: list[list[tuple]] = [[pts[0]]]
-    i = 1
-    while i < len(pts):
-        p = pts[i]
-        cur = groups[-1]
-        if abs(p[1] - cur[-1][1]) <= jump:
-            cur.append(p)
-        elif i + 1 < len(pts) and abs(pts[i + 1][1] - p[1]) <= jump / 2:
-            groups.append([p])
-        i += 1
-
+    groups = group_points(pts, jump)
     segments = []
     for g in groups:
         ts = np.array([p[0] for p in g])
