@@ -424,7 +424,7 @@ def write_lecture(lecture: Lecture, materials: list[tuple[str, str]], provider, 
         issues += [f"slide {s.n}: table numbers not in the text: {', '.join(lost)}" for s in used
                    if f"[[slide {s.n}]]" not in text and (lost := missing_table_numbers(text, s))]
         text, previous = drop_repeated_tables(text, previous)
-        body = _place_figures(text, used, lecture, out, issues)
+        body = _place_figures(text, used, lecture, out, issues, hb.get("redraw_slides", True))
         passages = relevant_passages(material, materials)
         if passages:
             listing = "\n\n".join(f"Passage {n}, from {t}:\n{c}" for n, (t, c) in enumerate(passages, 1))
@@ -516,9 +516,12 @@ def with_text_layers(page: str, out: Path) -> str:
     return re.sub(r'<img\s[^>]*?src="assets/(fig_\d+)\.svg"[^>]*?/?>', wrap, page, flags=re.S)
 
 
-def _place_figures(text: str, part: list[Slide], lecture: Lecture, out: Path, issues: list[str]) -> str:
+def _place_figures(text: str, part: list[Slide], lecture: Lecture, out: Path, issues: list[str],
+                   redraw: bool = False) -> str:
     """[[slide N]] becomes the slide's image, or what `knowlib figures` made for it and the user approved:
-    a redrawn figure at its printed size ("accept"), a table ("table"), or nothing ("drop")."""
+    a redrawn figure at its printed size ("accept"), a table ("table"), or nothing ("drop").
+    With redraw (handbook.redraw_slides), a slide with no verdict is listed under "To check": the raw slide
+    is never placed silently; "keep-slide" is how to keep it on purpose."""
     by_n = {s.n: s for s in part}
 
     def image(m: re.Match) -> str:
@@ -550,6 +553,9 @@ def _place_figures(text: str, part: list[Slide], lecture: Lecture, out: Path, is
                 return f"![Slide {s.n}, {s.start}](assets/{name}){{{attrs}}}"
             if kind != "keep-slide":
                 issues.append(f"slide {s.n}: figure verdict {kind!r} has nothing to place; the slide is shown")
+        elif redraw:
+            issues.append(f"slide {s.n}: the raw slide is shown, with no figure verdict: redraw it with "
+                          f"`knowlib figures`, or write verdict keep-slide, table or drop")
         src = lecture.folder / (s.page_image or s.frame)     # the document's page where the screen showed one
         if not src.exists():
             src = lecture.folder / s.frame
@@ -868,7 +874,7 @@ def finish_lecture(out: Path, meta: dict) -> dict:
     issues += citation_checks(draft, lecture)
     cfg = _library_config(folder)
     hb = cfg.get("handbook") or {}
-    book = _place_figures(draft, lecture.slides, lecture, out, issues)
+    book = _place_figures(draft, lecture.slides, lecture, out, issues, hb.get("redraw_slides", True))
     book = cite_sources(book, lecture.slides, hb.get("show_times", True))
     if not hb.get("show_times", True):
         book = without_times(book)

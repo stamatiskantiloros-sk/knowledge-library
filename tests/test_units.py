@@ -516,6 +516,12 @@ def test_handbook_finish_checks_an_agents_draft(tmp_path):
     review = (out / "review.md").read_text(encoding="utf-8")
     assert result["issues"] == 2 and "9.9" in review and "1.5, 2.5" in review and "- slide 1: fixed" in review
     (out / "draft.md").write_text("# T\n\n[[slide 1]]\n", encoding="utf-8")
+    assert finish(tmp_path / "books")[0]["issues"] == 1          # a raw slide nobody decided on
+    assert "slide 1: the raw slide is shown" in (out / "review.md").read_text(encoding="utf-8")
+    keep = out / "figures" / "01-slide"
+    keep.mkdir(parents=True)
+    (keep / "brief.json").write_text(json.dumps({"slide": 1}))
+    (keep / "verdict.json").write_text(json.dumps({"verdict": "keep-slide", "reason": "kept on purpose"}))
     assert finish(tmp_path / "books")[0]["issues"] == 0
     assert "assets/f.jpg" in (out / "handbook.md").read_text(encoding="utf-8")
 

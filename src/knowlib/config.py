@@ -115,6 +115,8 @@ DEFAULTS: dict[str, Any] = {
         "show_times": True,                  # recording times in slide captions and section endings
         "source_links": True,                # handbook.md links each cited document page ("deck 3, slide 16") to
                                              # the PDF beside the lecture, for Obsidian; the PDF carries no links
+        "redraw_slides": True,               # --finish lists every [[slide N]] with no `knowlib figures` verdict
+                                             # under "To check", so no raw slide gets in by accident
         "theme": None,                       # the look, set by `knowlib style`: palette, main, accent, tint,
                                              # body_font, heading_font, headings, table_header, boxes, box_fill,
                                              # line_weight. It wins over style_file and drives the figures.

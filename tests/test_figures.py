@@ -371,3 +371,26 @@ def test_svg_figures_get_a_transparent_text_layer_for_search(tmp_path):
     assert "color:transparent" in got and ">A &amp; B</span>" in got and "left:10%;top:20%;font-size:2pt" in got
     assert got.count("kl-fig-box") == 1                                            # no words file: left as it is
     assert '<img src="assets/slide_004.png" alt="x" />' in got
+
+
+def test_finish_flags_a_raw_slide_with_no_figure_verdict(tmp_path):
+    import json as _json
+    from PIL import Image
+    from knowlib.handbook.maker import Lecture, Slide, _place_figures
+    for n in (1, 2):
+        Image.new("RGB", (8, 6), "white").save(tmp_path / f"slide_00{n}.png")
+    slides = [Slide(1, "0:00", "1:00", frame="slide_001.png"), Slide(2, "1:00", "2:00", frame="slide_002.png")]
+    lec = Lecture("lec", "L/", "Lecture 1", tmp_path, slides)
+    out = tmp_path / "out"
+    d = out / "figures" / "02-photo"
+    d.mkdir(parents=True)
+    (d / "brief.json").write_text(_json.dumps({"slide": 2}))
+    (d / "verdict.json").write_text(_json.dumps({"verdict": "keep-slide", "reason": "a photo"}))
+    issues = []
+    text = _place_figures("[[slide 1]]\n\n[[slide 2]]", slides, lec, out, issues, redraw=True)
+    # both slides are shown, but only the one nobody decided on is listed
+    assert "assets/slide_001.png" in text and "assets/slide_002.png" in text
+    assert len(issues) == 1 and issues[0].startswith("slide 1: the raw slide is shown")
+    quiet = []
+    _place_figures("[[slide 1]]", slides, lec, out, quiet)       # redraw off: the old behaviour
+    assert not quiet
