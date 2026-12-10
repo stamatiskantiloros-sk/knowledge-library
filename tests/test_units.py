@@ -886,3 +886,22 @@ def test_speech_recorded_before_the_video_is_kept(tmp_path):
     head, slide1 = md.split("## Slide 1")
     assert "## Before the first slide (to 00:00; the audio began 01:59 before the video)" in head
     assert "Said before the screen recording began." in head and "On the first slide." in slide1
+
+
+def test_a_part_can_carry_two_screen_recordings(tmp_path, monkeypatch):
+    # one phone recording, the screen recording stopped and restarted: each video placed on its own
+    import subprocess
+    from knowlib.media import session as S
+    for name, secs in (("a.m4a", 4), ("b.m4a", 3)):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=frequency=440:duration={secs}",
+                        str(tmp_path / name)], check=True)
+    for v in ("s1.mov", "s2.mov", "s3.mov"):
+        (tmp_path / v).write_bytes(v.encode())
+    found = {"s1.mov": (0.5, 0.6), "s2.mov": (2.5, 0.5), "s3.mov": (1.0, 0.4)}
+    monkeypatch.setattr(S, "video_offset", lambda audio, video, work: found[video.name])
+    sess = S.Session(title="L5", folder=tmp_path, video=None, audio_sources=[], primary_audio=None, primary_reason="")
+    S.join_parts(sess, [{"audio": "a.m4a", "video": ["s1.mov", "s2.mov"]}, {"audio": "b.m4a", "video": "s3.mov"}],
+                 tmp_path)
+    got = [(p["video"].name, p["part"], p["shift_s"]) for p in sess.part_videos]
+    assert got[:2] == [("s1.mov", "Part A", 0.5), ("s2.mov", "Part A", 2.5)]
+    assert got[2][:2] == ("s3.mov", "Part B") and abs(got[2][2] - 5.0) < 0.1     # after part A's 4 s

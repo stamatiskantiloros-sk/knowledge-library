@@ -15,7 +15,8 @@ session.yaml (all keys optional):
     tags: [mba, finance]
     files: [lecture.mp4, recorder.wav]  # explicit membership (otherwise: all media in the folder)
     parts: [{name: Part A, audio: a.m4a}, {name: Part B, audio: b.m4a}]  # one lecture recorded in parts: audio joined in order
-           # a part may name its screen recording too: {name: Part A, audio: a.m4a, video: screen-a.mov}
+           # a part may name its screen recording too: {name: Part A, audio: a.m4a, video: screen-a.mov},
+           # or several when the screen recording was stopped and restarted: video: [screen-1.mov, screen-2.mov]
 """
 from __future__ import annotations
 
@@ -159,10 +160,11 @@ def find_file(folder: Path, name: str) -> Path | None:
 def join_parts(sess: Session, parts: list, work: Path) -> list[dict]:
     """A lecture recorded in parts (session.yaml `parts:`): join their audio, in order, into one
     recording that becomes the session's primary audio. Each part is a file name or
-    {name: Part A, audio: file, video: file}. Returns [{name, start_s, end_s}] on the joined timeline.
+    {name: Part A, audio: file, video: file or [files]}. Returns [{name, start_s, end_s}] on the joined timeline.
     A part's video (e.g. a screen recording of the same hour) is placed on the joined timeline by
     matching its sound to the part's audio (video_offset); its frames are then read as the session's
-    video. A video not named in a part is left out."""
+    video. A part may name several videos (a screen recording stopped and restarted during one audio
+    recording); each is placed on its own. A video not named in a part is left out."""
     import hashlib
     from .av import probe, require, run
     items = []
@@ -171,10 +173,13 @@ def join_parts(sess: Session, parts: list, work: Path) -> list[dict]:
         f = find_file(sess.folder, d["audio"])
         if f is None:
             raise FileNotFoundError(f"session.yaml part {d['audio']} not found in {sess.folder}")
-        v = find_file(sess.folder, d["video"]) if d.get("video") else None
-        if d.get("video") and v is None:
-            raise FileNotFoundError(f"session.yaml part video {d['video']} not found in {sess.folder}")
-        items.append((str(d.get("name") or f"Part {chr(65 + i)}"), f, v))
+        vs = []
+        for want in ([d["video"]] if isinstance(d.get("video"), str) else d.get("video") or []):
+            v = find_file(sess.folder, want)
+            if v is None:
+                raise FileNotFoundError(f"session.yaml part video {want} not found in {sess.folder}")
+            vs.append(v)
+        items.append((str(d.get("name") or f"Part {chr(65 + i)}"), f, vs))
     fp = hashlib.sha256(json.dumps([(n, f.name, f.stat().st_size) for n, f, _ in items]).encode()).hexdigest()[:10]
     out = work / f"parts-{fp}.flac"
     if not out.exists():
@@ -195,10 +200,10 @@ def join_parts(sess: Session, parts: list, work: Path) -> list[dict]:
         out.with_suffix(".tmp.flac").rename(out)
     bounds, t = [], 0.0
     sess.part_videos = []
-    for name, f, v in items:
+    for name, f, vs in items:
         d = sess.info.get(f.name, {}).get("duration") or probe(f)["duration"]
         bounds.append({"name": name, "file": f.name, "start_s": round(t, 2), "end_s": round(t + d, 2)})
-        if v is not None:
+        for v in vs:
             cache = work / f"offset2-{hashlib.sha256(f'{f.name}|{f.stat().st_size}|{v.name}|{v.stat().st_size}'.encode()).hexdigest()[:10]}.json"
             if cache.exists():
                 off, match = json.loads(cache.read_text())
