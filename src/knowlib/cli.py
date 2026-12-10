@@ -116,7 +116,7 @@ def cmd_doctor(args) -> int:
     arm = platform.machine() == "arm64"
     print(f"platform: {platform.system()} {platform.machine()}  python {platform.python_version()}")
     if not (mac and arm):
-        print("  note: the default backends (mlx-whisper, mlx-vlm, Apple Vision) need an Apple Silicon Mac")
+        print("  note: the default backends (mlx-audio, mlx-vlm, Apple Vision) need an Apple Silicon Mac")
     print("\ntools")
     for t in ("ffmpeg", "ffprobe", "pandoc", "tesseract", "soffice", "whisper-cli"):
         p = shutil.which(t) or (t == "soffice" and Path("/Applications/LibreOffice.app/Contents/MacOS/soffice").exists())
@@ -127,7 +127,8 @@ def cmd_doctor(args) -> int:
         langs = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split()
         print(f"  {ok('ell' in langs)}tesseract Greek model (ell)" + ("" if "ell" in langs else "  -> brew install tesseract-lang"))
     print("\npython packages")
-    for m, why in [("mlx_whisper", "transcription: mlx-whisper"), ("mlx_vlm", "frame selection: mlx-vlm"),
+    for m, why in [("mlx_audio", "transcription (Cohere) and speech check (Parakeet): mlx-audio"),
+                   ("mlx_whisper", "transcription: mlx-whisper (optional)"), ("mlx_vlm", "frame selection: mlx-vlm"),
                    ("ocrmac", "OCR cross-check: apple-vision"), ("docling", "PDF/Office: docling"),
                    ("fitz", "PDF renders: pymupdf"), ("trafilatura", "web pages"), ("pptx", "slides: python-pptx"),
                    ("litellm", "API models (optional)"), ("faster_whisper", "transcription: faster-whisper (optional)")]:
@@ -206,7 +207,7 @@ def cmd_process(args) -> int:
 
 
 def cmd_transcribe(args) -> int:
-    """Transcribe one file with the configured backend: a quick check of Whisper speed and quality."""
+    """Transcribe one file with the configured backend: a quick check of its speed and quality."""
     import tempfile
     import time
     from .config import deep_merge
@@ -547,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--limit", type=int, help="process at most N inputs (for test runs)")
     s.add_argument("--no-model-check", action="store_true", help="skip the check that the models answer")
     s.set_defaults(fn=cmd_process)
-    s = lib(sub.add_parser("transcribe", help="transcribe one file to test the Whisper setup"))
+    s = lib(sub.add_parser("transcribe", help="transcribe one file to test the speech-to-text setup"))
     s.add_argument("file")
     s.add_argument("--language")
     s.add_argument("--glossary", help="comma-separated terms")

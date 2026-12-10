@@ -22,7 +22,7 @@ What it is built around is not extraction but **adversarial review**: every outp
 | Output | Produced by | Checked by |
 | --- | --- | --- |
 | A slide's text | a vision model | classic OCR (Apple Vision, Tesseract) |
-| What the lecturer said | Whisper | a second speech model from another family (Parakeet) |
+| What the lecturer said | Cohere Transcribe 2 (Whisper before 2026-12-10) | a second speech model from another family (Parakeet) |
 | A note's numbers and quotes | the writer model | code, against the cited page |
 | A note's claims | the writer model | a reviewer from another family, never the writer |
 | A handbook sentence | the agent | its transcript passage, reread; code flags hedges and unsupported numbers |
@@ -74,7 +74,7 @@ WACC = E/V × Re + D/V × Rd × (1 − Tc) ...
 
 **Spoken:**
 [14:32] So the weighted average cost of capital ...
-> [14:51] **Speech check:** Whisper heard "fifty percent"; Parakeet heard "fifteen percent".
+> [14:51] **Speech check:** Cohere heard "fifty percent"; Parakeet heard "fifteen percent".
 ```
 
 Frames are kept at native resolution. Dropped frames are listed at the end with thumbnails and the model's reason, so a wrong drop leaves a trace.
@@ -213,7 +213,7 @@ knowlib models -L DIR --check                            # served, takes images,
 knowlib refuses a review role that is the writer, and warns when the two share a model family. Before each run it checks that the models it needs answer, and stops with the fix if one does not.
 </details>
 
-Speech-to-text runs locally: Whisper writes the transcript, and NVIDIA Parakeet transcribes the same audio as a cross-check. Wherever the two hear a different name, number or negation, the lecture marks the passage with a **Speech check** line. Everything else is in the library's `config.yaml`; every key and default is in `src/knowlib/config.py`, and any stage can be overridden per lecture in its `session.yaml`.
+Speech-to-text runs locally: Cohere Transcribe 2 writes the transcript (Whisper did before 2026-12-10, and still can: `transcription.backend: mlx-whisper`), and NVIDIA Parakeet transcribes the same audio as a cross-check. Wherever the two hear a different name, number or negation, the lecture marks the passage with a **Speech check** line. The same line marks places where the transcript has no text and Parakeet heard words with a name, number or negation in them: words may be missing from the transcript there. Everything else is in the library's `config.yaml`; every key and default is in `src/knowlib/config.py`, and any stage can be overridden per lecture in its `session.yaml`.
 
 ## Handbooks
 

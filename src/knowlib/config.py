@@ -25,25 +25,38 @@ DEFAULTS: dict[str, Any] = {
     # Global privacy switch. A session can also set local_only: true in its session.yaml.
     "local_only": False,
     "transcription": {
-        "backend": "mlx-whisper",            # mlx-whisper | whisper-cpp | faster-whisper | subtitles | mock
-        "model": "mlx-community/whisper-large-v3-turbo",
+        # Cohere Transcribe 2 (2B, mlx-audio >= 0.6.10, this Mac) since 2026-12-10; Whisper turbo before it.
+        "backend": "cohere",                 # cohere | mlx-whisper | whisper-cpp | faster-whisper | subtitles | mock
+        "cohere_model": "mlx-community/cohere-transcribe-2.0-bf16",    # 4.3 GB; Nano: cohere-transcribe-2.0-nano-bf16
+        "transcript_mode": "clean",          # cohere: clean (drops fillers) | verbatim
+        "model": "mlx-community/whisper-large-v3-turbo",                # mlx-whisper
         "whisper_cpp_model": "~/models/ggml-large-v3-turbo.bin",
         "language": "el",                    # default when a session does not say: el | en | mixed
-        "mixed_language_as": "el",           # Whisper needs one language; English terms go in the glossary prompt
+        "mixed_language_as": "el",           # the model takes one language (Whisper: English terms go in the glossary prompt)
         "word_timestamps": True,
-        "glossary_prompt_chars": 800,        # Whisper's initial prompt is ~224 tokens max
+        "glossary_prompt_chars": 800,        # Whisper backends: the initial prompt is ~224 tokens max (Cohere takes none)
         "glossary_every_window": True,       # mlx-whisper: keep the glossary prompt on every 30 s window
         "hallucination_silence_s": 2.0,      # mlx-whisper: skip silences this long, where loops start
         "start_s": None,                     # per session: transcribe from here (skip the room before class)
         "prefer_subtitles": False,           # use a provided .srt/.vtt instead of transcribing
         # A second speech model from another family on the same audio (media/speechcheck.py): where it
-        # and Whisper hear a different name, number or negation, the lecture file marks the passage.
+        # and the transcript's model hear a different name, number or negation, the lecture file marks the passage.
         "cross_check": {
             "backend": "parakeet",           # parakeet (mlx-audio, this Mac) | none
             "model": "mlx-community/parakeet-tdt-0.6b-v2",                    # English
             "model_other_languages": "mlx-community/parakeet-tdt-0.6b-v3",    # 25 European languages
             "chunk_s": 120,
             "overlap_s": 15,
+        },
+        # A third speech model on trial, off by default. Set per lecture in its session.yaml
+        # (transcription: {trial: {backend: cohere}}). The lecture text does not change: the result is
+        # speech_trial.md in the lecture's work folder, which shows what the third model heard at each
+        # passage where the transcript and the cross-check disagree, and whom it agrees with. A trial of the
+        # model that wrote the transcript is skipped.
+        "trial": {
+            "backend": "none",               # none | cohere | parakeet (mlx-audio, this Mac)
+            "model": "mlx-community/cohere-transcribe-2.0-nano-bf16",   # 0.9 GB; the 2B model: cohere-transcribe-2.0-bf16 (4.3 GB)
+            "transcript_mode": "verbatim",   # verbatim (keeps fillers and repetitions) | clean
         },
     },
     "alignment": {

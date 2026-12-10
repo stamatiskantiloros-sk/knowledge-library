@@ -5,12 +5,13 @@
 local_only: false
 
 transcription:
-  backend: mlx-whisper                 # mlx-whisper | whisper-cpp | faster-whisper | subtitles | mock
-  model: mlx-community/whisper-large-v3-turbo
+  backend: cohere                      # cohere | mlx-whisper | whisper-cpp | faster-whisper | subtitles | mock
+  cohere_model: mlx-community/cohere-transcribe-2.0-bf16
+  model: mlx-community/whisper-large-v3-turbo   # mlx-whisper
   language: el                         # default when a session does not say: el | en | mixed
-  mixed_language_as: el                # Whisper takes one language; put English terms in the glossary
+  mixed_language_as: el                # the model takes one language (Whisper: put English terms in the glossary)
   word_timestamps: true
-  condition_on_previous_text: false    # true can improve consistency but risks repetition loops
+  condition_on_previous_text: false    # Whisper backends: true can improve consistency but risks repetition loops
 
 alignment:
   window_s: 30

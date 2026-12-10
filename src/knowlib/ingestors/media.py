@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import shutil
+import time
 from pathlib import Path
 
 from .. import progress
@@ -22,7 +23,7 @@ from ..media.frames import extract_frames, group_frames, resized_copy, save_cand
 from ..media.ocr import crosscheck, recheck_without_recurring
 from ..media.select import caption_kept, fill_text_from_ocr, fmt_ts, kept_to_json, match_frame_to_text, select
 from ..media.session import assemble, join_parts
-from ..media.transcribe import map_segments, transcribe, whisper_language
+from ..media.transcribe import map_segments, transcribe, transcriber_model, transcriber_name, whisper_language
 from ..providers import get_vision_provider, release_all
 from ..providers.agent import stop_if_waiting
 from .base import Context, Ingestor, IngestResult, InputItem, register
@@ -43,7 +44,8 @@ def _paragraphs(segs: list[dict], start: float, end: float, para_s: float = 60,
         if cur_t is None:
             cur_t = s["start"]
         cur.append(s["text"])
-        notes += [check_line(fmt_ts(s["start"]), c) for c in (checks or {}).get(i, [])]
+        notes += [check_line(fmt_ts(s["end"] if c.get("after") else s["start"]), c)   # after: where the transcript has no text
+                  for c in (checks or {}).get(i, [])]
         if s["end"] - cur_t >= para_s:
             out.append(f"[{fmt_ts(cur_t)}] " + " ".join(cur))
             out += notes
@@ -123,7 +125,8 @@ class MediaSessionIngestor(Ingestor):
             tmp_work.rename(work)
         work.mkdir(parents=True, exist_ok=True)
         if ctx.force:
-            for f in ("alignment.json", "transcript.json", "speech_check.json", "candidates.json", "selection_cache.json"):
+            for f in ("alignment.json", "transcript.json", "speech_check.json", "speech_trial.json", "candidates.json",
+                      "selection_cache.json"):
                 (work / f).unlink(missing_ok=True)
 
         parts = join_parts(sess, item.sidecar["parts"], work) if item.sidecar.get("parts") else []
@@ -171,11 +174,15 @@ class MediaSessionIngestor(Ingestor):
             fp = {"audio": sess.primary_audio.name if sess.primary_audio else None, "backend": tc["backend"],
                   "model": tc.get("model"), "language": language, "glossary": sess.glossary,
                   "subs": [s.name for s in sess.subtitles]}
+            if tc["backend"] == "cohere":           # Whisper's fingerprint stays as it was: its caches still match
+                fp.update(model=transcriber_model(tc), transcript_mode=tc.get("transcript_mode", "clean"),
+                          glossary=None, start_s=tc.get("start_s") or None)
 
             def run_transcription():
+                t0 = time.time()
                 s, prov, fl = transcribe(sess.primary_audio, work, cfg, language=language,
                                          glossary=sess.glossary, subtitles=sess.subtitles)
-                return {"segments": s, "provenance": prov, "flags": fl}
+                return {"segments": s, "provenance": prov, "flags": fl, "seconds": round(time.time() - t0, 1)}
             progress.stage("speech to text")
             _reuse_earlier(work / "transcript.json", fp)
             tr = _cached(work / "transcript.json", fp, run_transcription)
@@ -184,6 +191,7 @@ class MediaSessionIngestor(Ingestor):
             flags += tr["flags"]
             if sess.primary_audio and tr["provenance"].get("tool") != "subtitles":
                 self._checks = self._speech_check(sess, work, tr["segments"], cfg, language, pipeline, flags)
+                self._speech_trial(sess, work, ctx.root, tr, segs, self._checks, cfg, language, pipeline, flags)
             stats["transcript_segments"] = len(segs)
         else:
             flags.append("no audio: transcript missing")
@@ -344,14 +352,15 @@ class MediaSessionIngestor(Ingestor):
                 (tc["backend"] == "mock" and cc["backend"] != "mock"):          # tests: no second model
             return {}
         from ..media.av import extract_wav
-        from ..media.speechcheck import compare, second_transcript
+        from ..media.speechcheck import disagreements, second_transcript
         lang = whisper_language(language, tc)
         fp = {"audio": sess.primary_audio.name, "backend": cc["backend"], "language": lang,
               "model": cc["model"] if lang == "en" else cc.get("model_other_languages") or cc["model"]}
 
         def run():
+            t0 = time.time()
             words, prov = second_transcript(extract_wav(sess.primary_audio, work / "transcribe.wav"), lang, cc)
-            return {"words": words, "provenance": prov}
+            return {"words": words, "provenance": prov, "seconds": round(time.time() - t0, 1)}
         try:
             progress.stage("speech check")
             _reuse_earlier(work / "speech_check.json", fp)
@@ -359,12 +368,78 @@ class MediaSessionIngestor(Ingestor):
         except ImportError as e:
             flags.append(f"speech check unavailable: {e} (transcription.cross_check)")
             return {}
-        checks = compare(raw_segs, sc["words"], sess.glossary)
+        checks = disagreements(raw_segs, sc["words"], sess.glossary)
         pipeline["speech_check"] = sc["provenance"]
-        if n := sum(len(v) for v in checks.values()):
-            flags.append(f"speech check: {n} passages where Whisper and {cc['backend'].capitalize()} heard a different "
+        first, other = transcriber_name(tc), cc["backend"].capitalize()
+        found = [c for v in checks.values() for c in v]
+        for c in found:
+            c["names"] = [first, other]
+        if n := sum(1 for c in found if "gap" not in c):
+            flags.append(f"speech check: {n} passages where {first} and {other} heard a different "
                          "name, number or negation (marked 'Speech check' under Spoken)")
+        if n := sum(1 for c in found if "gap" in c):
+            flags.append(f"speech check: {n} place{'' if n == 1 else 's'} where {first} has no text and {other} heard words "
+                         "with a name, number or negation: words may be missing from the transcript (marked 'Speech "
+                         "check' under Spoken)")
         return checks
+
+    @staticmethod
+    def _speech_trial(sess, work: Path, root: Path, tr: dict, segs: list[dict], checks: dict, cfg, language,
+                      pipeline: dict, flags: list) -> None:
+        """A third speech model on trial (transcription.trial, off by default): the same audio once more,
+        set against the transcript and the cross-check. Nothing of it reaches the lecture text: the result is
+        speech_trial.md in the session's work folder, and one flag that says where it is."""
+        tc = cfg["transcription"]
+        t3 = tc.get("trial") or {}
+        if str(t3.get("backend") or "none").lower() in ("none", "off", "false") or \
+                (tc["backend"] == "mock" and t3["backend"] != "mock"):          # tests: no third model
+            return
+        from ..media import speechcheck as sc
+        from ..media.av import extract_wav
+        lang = whisper_language(language, tc)
+        if t3["backend"] == tc["backend"] and t3["model"] == transcriber_model(tc):
+            flags.append(f"speech trial skipped: {t3['model']} already wrote the transcript (transcription.trial)")
+            return
+        fp = {"audio": sess.primary_audio.name, "backend": t3["backend"], "language": lang,
+              "model": t3["model"] if lang == "en" else t3.get("model_other_languages") or t3["model"],
+              "transcript_mode": t3.get("transcript_mode")}
+
+        def run():
+            t0 = time.time()
+            words, prov = sc.second_transcript(extract_wav(sess.primary_audio, work / "transcribe.wav"), lang, t3)
+            return {"words": words, "provenance": prov, "seconds": round(time.time() - t0, 1)}
+        try:
+            progress.stage("speech trial")
+            _reuse_earlier(work / "speech_trial.json", fp)
+            third = _cached(work / "speech_trial.json", fp, run)
+        except Exception as e:                      # a trial must never cost the lecture its ingest
+            log.warning("speech trial failed: %s", e)
+            flags.append(f"speech trial unavailable: {type(e).__name__}: {e} (transcription.trial)")
+            return
+        second = {"words": [], "provenance": {}}
+        if "speech_check" in pipeline:              # the cross-check ran on this audio just now: its cache is current
+            second = json.loads((work / "speech_check.json").read_text(encoding="utf-8"))["value"]
+        raw = tr["segments"]
+        res = sc.trial(raw, checks, second["words"], third["words"], sess.glossary)
+        other = str((tc.get("cross_check") or {}).get("backend") or "none").capitalize()
+        names = (transcriber_name(tc), other if second["provenance"] else "the cross-check (off)", t3["backend"].capitalize())
+        voices = [dict(name=names[0], model=tr["provenance"].get("model"), version=tr["provenance"].get("version"),
+                       words=sum(len(s["text"].split()) for s in raw), seconds=tr.get("seconds")),
+                  dict(name=names[1], model=second["provenance"].get("model"),
+                       version=second["provenance"].get("version"),
+                       words=len(second["words"]) if second["provenance"] else None, seconds=second.get("seconds")),
+                  dict(name=names[2], model=third["provenance"].get("model"), version=third["provenance"].get("version"),
+                       words=len(third["words"]), seconds=third.get("seconds"),
+                       untimed=third["provenance"].get("chunks_without_word_times"))]
+        report = work / "speech_trial.md"
+        report.write_text(sc.trial_markdown(sess.title, res, voices, lambda i, after=False: fmt_ts(segs[i]["end" if after else "start"])),
+                          encoding="utf-8")
+        try:
+            shown = report.relative_to(root)
+        except ValueError:
+            shown = report
+        flags.append(f"speech trial ({names[2]}, {third['provenance'].get('model')}): {sc.trial_summary(res, names)}. "
+                     f"Nothing of it is in the lecture text; report: {shown}")
 
     def _render_aligned(self, sess, segs, w: SourceWriter, flags, stats, pipeline: dict | None = None) -> str:
         """An audio-only lecture with its slide deck: each slide with what was said while it was up,

@@ -1,9 +1,14 @@
-"""Transcription, always local by default: mlx-whisper (Apple GPU) with large-v3-turbo.
+"""Transcription, always local by default: Cohere Transcribe 2 (2B) through mlx-audio, on this Mac.
 
-Language is set explicitly per session (no auto-detect on mixed Greek/English lectures), and
-Whisper's initial prompt is seeded with the session glossary so domain terms and names are
-spelled correctly. Timestamps are in the primary audio's timeline; the caller maps them onto
+Language is set explicitly per session (no auto-detect on mixed Greek/English lectures). Cohere takes
+no glossary; the Whisper backends (mlx-whisper, faster-whisper, whisper-cpp) seed their initial prompt
+with the session glossary. Timestamps are in the primary audio's timeline; the caller maps them onto
 the video timeline.
+
+Cohere replaced Whisper large-v3-turbo as the default on 2026-12-10, after a trial on Operations
+Management Lecture 5 (2 h 42 min): read passage by passage it got names and terms Whisper missed
+("raw materials", "Carrefour", "lot for lot"), it never wrote the glossary prompt into the
+transcript (Whisper did 55 times), and it took 317 seconds against Whisper's 1804.
 """
 from __future__ import annotations
 
@@ -27,6 +32,22 @@ def glossary_prompt(terms: list[str], max_chars: int) -> str | None:
             break
         out += t + ", "
     return out.rstrip(", ") + "."
+
+
+NAMES = {"mlx-whisper": "Whisper", "faster-whisper": "Whisper", "whisper-cpp": "Whisper", "cohere": "Cohere",
+         "subtitles": "Subtitles", "mock": "Mock"}
+
+
+def transcriber_name(tc: dict) -> str:
+    """What the lecture file calls the model that wrote the transcript ("Cohere heard …")."""
+    return NAMES.get(tc["backend"], str(tc["backend"]).capitalize())
+
+
+def transcriber_model(tc: dict) -> str:
+    b = tc["backend"]
+    return (tc.get("cohere_model") if b == "cohere" else tc.get("model") if b == "mlx-whisper" else
+            tc.get("whisper_cpp_model") if b == "whisper-cpp" else
+            tc.get("faster_whisper_model") if b == "faster-whisper" else b)
 
 
 def whisper_language(lang: str | None, tc: dict) -> str | None:
@@ -124,6 +145,54 @@ def _whisper_cpp(wav: Path, lang, prompt, tc: dict) -> list[dict]:
 _TS = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})")
 
 
+class _Segments(list):
+    """A backend's segments, with what it wants recorded in the provenance and flags."""
+    notes: dict = {}
+
+
+_END = re.compile(r"[.?!…][\"')\]]*$")
+
+
+def cohere_segments(chunks: list[dict], *, pause_s: float = 1.5, sentence_s: float = 4.0, comma_s: float = 12.0,
+                    most_s: float = 25.0) -> list[dict]:
+    """Cohere's chunks of about 35 seconds cut into segments the size of Whisper's, by its word times:
+    after the end of a sentence once a segment is 4 seconds long, after a comma once it is 12, before a
+    pause of 1.5 seconds, and before a word that would take it past 25. A chunk Cohere could not time
+    stays one segment over the chunk's seconds."""
+    out: list[dict] = []
+
+    def flush(cur: list[dict]) -> None:
+        if cur:
+            out.append({"start": cur[0]["start"], "end": cur[-1]["end"], "text": " ".join(w["word"] for w in cur),
+                        "words": [dict(w) for w in cur]})
+            cur.clear()
+    for c in chunks:
+        if not c.get("text"):
+            continue
+        if not c.get("words"):
+            out.append({"start": c["start"], "end": c["end"], "text": c["text"]})
+            continue
+        cur: list[dict] = []
+        for w in c["words"]:
+            if cur and (w["start"] - cur[-1]["end"] >= pause_s or w["end"] - cur[0]["start"] > most_s):
+                flush(cur)
+            cur.append(w)
+            took = w["end"] - cur[0]["start"]
+            if (_END.search(w["word"]) and took >= sentence_s) or (w["word"].endswith(",") and took >= comma_s):
+                flush(cur)
+        flush(cur)
+    return out
+
+
+def _cohere(wav: Path, lang, prompt, tc: dict) -> list[dict]:
+    from .speechcheck import cohere_chunks
+    chunks, untimed = cohere_chunks(wav, lang, tc["cohere_model"], tc.get("transcript_mode", "clean"))
+    start = float(tc.get("start_s") or 0)                 # skip what comes before the lecture
+    segs = _Segments(x for x in cohere_segments(chunks) if x["start"] >= start)
+    segs.notes = {"chunks": len(chunks), "chunks_without_word_times": untimed or None}
+    return segs
+
+
 def _ts(s: str) -> float:
     m = _TS.search(s)
     h, mi, se, ms = m.groups()
@@ -165,12 +234,12 @@ def _seg(s: dict) -> dict:
 
 
 BACKENDS = {"mlx-whisper": _mlx_whisper, "faster-whisper": _faster_whisper,
-            "whisper-cpp": _whisper_cpp, "mock": _mock}
-PACKAGES = {"mlx-whisper": "mlx-whisper", "faster-whisper": "faster-whisper"}
+            "whisper-cpp": _whisper_cpp, "cohere": _cohere, "mock": _mock}
+PACKAGES = {"mlx-whisper": "mlx-whisper", "faster-whisper": "faster-whisper", "cohere": "mlx-audio"}
 
 
 def clean_repetitions(segs: list[dict]) -> tuple[list[dict], int]:
-    """Whisper sometimes loops on silence; collapse 3+ identical consecutive segments."""
+    """A model can loop on silence (Whisper does); collapse 3+ identical consecutive segments."""
     out, dropped, run = [], 0, 0
     for s in segs:
         if out and s["text"] and s["text"] == out[-1]["text"]:
@@ -197,17 +266,20 @@ def transcribe(audio: Path, work: Path, cfg: dict, *, language: str | None, glos
         raise RuntimeError("transcription.backend is 'subtitles' but the session has no .srt/.vtt")
     wav = extract_wav(audio, work / "transcribe.wav")
     lang = whisper_language(language, tc)
-    prompt = glossary_prompt(glossary, int(tc.get("glossary_prompt_chars", 800)))
+    prompt = None if backend == "cohere" else glossary_prompt(glossary, int(tc.get("glossary_prompt_chars", 800)))
     segs = BACKENDS[backend](wav, lang, prompt, tc)
+    notes = getattr(segs, "notes", {})
     gc.collect()
+    if n := notes.get("chunks_without_word_times"):
+        flags.append(f"transcription: {transcriber_name(tc)} could not time the words of {n} of its "
+                     f"{notes['chunks']} chunks of about 35 seconds; each is one segment over the chunk's seconds")
     segs, dropped = clean_repetitions(segs)
     if dropped:
         flags.append(f"transcription: collapsed {dropped} repeated segments (possible hallucination loop)")
-    prov = stage(backend, model=tc.get("model") if backend == "mlx-whisper" else
-                 tc.get("whisper_cpp_model") if backend == "whisper-cpp" else
-                 tc.get("faster_whisper_model") if backend == "faster-whisper" else backend,
-                 package=PACKAGES.get(backend), language=lang, glossary_terms=len(glossary) or None,
-                 start_s=tc.get("start_s") or None)
+    prov = stage(backend, model=transcriber_model(tc), package=PACKAGES.get(backend), language=lang,
+                 glossary_terms=(len(glossary) or None) if prompt else None,
+                 transcript_mode=tc.get("transcript_mode", "clean") if backend == "cohere" else None,
+                 start_s=tc.get("start_s") or None, **notes)
     return segs, prov, flags
 
 

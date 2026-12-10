@@ -68,7 +68,7 @@ _SPOKEN = re.compile(r"^(?:>\s*)?\[\d+:\d\d(?::\d\d)?\]\s*(.*)$", re.M)   # a ">
 # a capitalised word (or two) in mid-sentence: after a lower-case letter or a comma, or after "name is"
 _CANDIDATE = re.compile(r"(?:(?<=[a-z,;] )|(?<=name is ))([A-Z][a-z]{2,}(?: [A-Z][a-z]{2,})?)\b")
 _NOT_NAMES = set("""I'm I'll I've I'd Okay Yes Yeah No The What This That These Those There Then Do Does You And But So Why
-How When Where Who Which Can Because If Now Let We He She It They My Our Your His Her Mr Mrs Ms Dr Sir Professor Whisper Parakeet Speech
+How When Where Who Which Can Because If Now Let We He She It They My Our Your His Her Mr Mrs Ms Dr Sir Professor Whisper Parakeet Cohere Speech
 Monday Tuesday Wednesday Thursday Friday Saturday Sunday Mondays Tuesdays Wednesdays Thursdays Fridays January
 February March April May June July August September October November December""".split())
 
