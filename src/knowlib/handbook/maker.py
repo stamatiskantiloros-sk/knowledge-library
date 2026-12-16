@@ -59,7 +59,7 @@ Rules:
 - Report only what this section contains. Do not link back to earlier steps or ahead to later ones, sum up the procedure, or comment on the method. Say "the lecturer said" only for what the lecturer's words here contain.
 - Do not describe decorative images. Call the speaker "the lecturer", without he or she.
 - Copy every number, formula and table exactly from the slide text. Never compute a value that was not shown or said. Do not add a Total or any label the slide lacks.
-- Use Markdown tables for tables and LaTeX for formulas.
+- Use Markdown tables for tables and LaTeX for formulas. A formula with a fraction goes on its own line ($$...$$); in a sentence, write a ratio with a slash (Q/2).
 - To place a slide's image, write [[slide N]] on its own line where the reader needs it. Use it for charts, tables, diagrams and screens, not for plain text slides.
 - Do not write the section heading, an introduction to the book, or closing remarks.
 Output only the section text."""
@@ -78,7 +78,7 @@ Slides: text or picture, never both
 7. Where a slide has its document page ("Page" line, and the page's text below the reading), the page is the source: take its text, numbers and tables from the page, complete, and use the screen only for what the lecturer showed and when. Open the image of every flagged slide, every slide with a table, formula, chart or diagram, and every slide whose text looks wrong. The image decides. List each correction in corrections.md: slide, what the text said, what the image shows.
 
 Accuracy
-8. Copy every number, formula and table exactly. Do not compute, count or total anything that was not shown or said. Use LaTeX for formulas and Markdown tables with the same number of cells in every row. Keep the slide's notation, in running text too: the page text writes a subscript after an underscore (Q_BEP), so write $Q_{BEP}$, never QBEP; a transcript writes notation as it sounds, so take it from the page or the image.
+8. Copy every number, formula and table exactly. Do not compute, count or total anything that was not shown or said. Use LaTeX for formulas and Markdown tables with the same number of cells in every row. Keep the slide's notation, in running text too: the page text writes a subscript after an underscore (Q_BEP), so write $Q_{BEP}$, never QBEP; a transcript writes notation as it sounds, so take it from the page or the image. A fraction inside a sentence prints tiny and leaves gaps: write a short ratio with a slash ($Q/2$, $D/Q$), and put any formula or calculation with a fraction on its own line ($$...$$), the sentence before it ending in a colon.
 9. State things exactly as strongly as the source does: keep its hedges and its wording of degree ("that's a problem", not "it fails"; "can", "often", "may"). Do not upgrade an example into a rule or a reason into a definition.
 10. Keep the lecturer's scope and qualifiers. "In general X, but not when Y" stays that, never "not X". A remark about one setting (personal life, one company, one example) is not stretched to another (business, every company). A number stays with what it was said about: "7 or 8 of 10 decisions in personal life involve money" does not become a claim about decisions at work.
 11. Where the lecturer contradicts a slide, a course document or something said earlier (a grade weight that differs from the syllabus), give both, each with its source, and point the student to the document. Do not silently pick one.
@@ -309,6 +309,19 @@ def _cells(line: str) -> list[str]:
 
 def ragged_tables(text: str) -> bool:
     return any(len({len(_cells(l)) for l in table}) > 1 for table in _tables(text))
+
+
+# pandoc's inline math: $ then no space; a closing $ after no space and not before a digit ($4 and $3.5 are prices)
+_INLINE_MATH = re.compile(r"(?<![\\$])\$(?![\s$])((?:[^$\\\n]|\\.)+?)(?<![\s\\])\$(?![\d$])")
+
+
+def inline_fractions(text: str) -> list[str]:
+    """Formulas in running text that hold a fraction. The PDF prints inline math compact: a fraction
+    shrinks to a footnote's size and cannot break across lines, leaving gaps at the ends of lines.
+    A short ratio reads well with a slash (Q/2); a longer formula goes on its own line ($$...$$)."""
+    text = re.sub(r"\$\$.*?\$\$", " ", text, flags=re.S)
+    return [m.group(0) for m in _INLINE_MATH.finditer(text)
+            if re.search(r"\\(?:[dt]?frac|over|begin)\b", m.group(1))]
 
 
 def drop_repeated_tables(text: str, previous: set[str]) -> tuple[str, set[str]]:
@@ -867,6 +880,8 @@ def finish_lecture(out: Path, meta: dict) -> dict:
     issues = [f"numbers no source supports: {', '.join(bad)}" for bad in [unsupported_numbers(draft, grounds)] if bad]
     if ragged_tables(draft):
         issues.append("a table has rows of different lengths")
+    issues += [f"a fraction in running text prints small and leaves gaps: {f}: put it on its own line "
+               f"($$...$$), or write a short ratio with a slash" for f in inline_fractions(draft)]
     shown = draft + "\n".join(s.text for s in lecture.slides if f"[[slide {s.n}]]" in draft)   # a later build of the slide
     issues += [f"slide {s.n}: table numbers not in the text: {', '.join(lost)}" for s in lecture.slides
                if f"[[slide {s.n}]]" not in draft and (lost := missing_table_numbers(shown, s))]

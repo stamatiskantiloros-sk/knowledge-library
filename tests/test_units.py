@@ -905,3 +905,10 @@ def test_a_part_can_carry_two_screen_recordings(tmp_path, monkeypatch):
     got = [(p["video"].name, p["part"], p["shift_s"]) for p in sess.part_videos]
     assert got[:2] == [("s1.mov", "Part A", 0.5), ("s2.mov", "Part A", 2.5)]
     assert got[2][:2] == ("s3.mov", "Part B") and abs(got[2][2] - 5.0) < 0.1     # after part A's 4 s
+
+
+def test_inline_fractions_flags_fractions_in_sentences_only():
+    from knowlib.handbook.maker import inline_fractions
+    text = ("Holding cost is $\\frac{Q}{2}H$, and $Q/2$ is fine.\n\n$$C = \\frac{Q}{2}H$$\n\n"
+            "The $4 curve below 100, the $3.5 curve, and $\\sqrt{2DS/H}$.")
+    assert inline_fractions(text) == ["$\\frac{Q}{2}H$"]
