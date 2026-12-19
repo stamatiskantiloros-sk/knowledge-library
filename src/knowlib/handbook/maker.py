@@ -285,10 +285,12 @@ def checked_note(reply: dict, passages: list[tuple[str, str]]) -> tuple[str, str
     return f"> **Note (not from class):** {note} *(Source: {title})*", ""
 
 
-def missing_table_numbers(text: str, slide: Slide) -> list[str]:
-    """Numbers of a slide's table that the written text lost."""
+def missing_table_numbers(text: str, slide: Slide, page: str = "") -> list[str]:
+    """Numbers of a slide's table that the written text lost. page: the text of the document page the
+    screen showed, the source where there is one; a number only the screen reading has is a misreading."""
     table = "\n".join(l for l in slide.text.splitlines() if l.lstrip().startswith("|"))
-    return sorted(set(numbers(table)) - set(numbers(text)))
+    lost = set(numbers(table)) - set(numbers(text))
+    return sorted(lost & set(numbers(page)) if page else lost)
 
 
 def _tables(text: str) -> list[list[str]]:
@@ -876,7 +878,7 @@ def finish_lecture(out: Path, meta: dict) -> dict:
     folder = Path(meta["folder"])
     lecture = parse_source(folder, meta["source_id"], meta["key"])
     draft = (out / "draft.md").read_text(encoding="utf-8")
-    grounds = (out / "brief.md").read_text(encoding="utf-8")
+    grounds = (out / "brief.md").read_text(encoding="utf-8") + "\n" + unscreened_text(draft, lecture)
     issues = [f"numbers no source supports: {', '.join(bad)}" for bad in [unsupported_numbers(draft, grounds)] if bad]
     if ragged_tables(draft):
         issues.append("a table has rows of different lengths")
@@ -884,7 +886,8 @@ def finish_lecture(out: Path, meta: dict) -> dict:
                f"($$...$$), or write a short ratio with a slash" for f in inline_fractions(draft)]
     shown = draft + "\n".join(s.text for s in lecture.slides if f"[[slide {s.n}]]" in draft)   # a later build of the slide
     issues += [f"slide {s.n}: table numbers not in the text: {', '.join(lost)}" for s in lecture.slides
-               if f"[[slide {s.n}]]" not in draft and (lost := missing_table_numbers(shown, s))]
+               if f"[[slide {s.n}]]" not in draft and (lost := missing_table_numbers(
+                   shown, s, document_page(lecture, s) if s.document and s.page and not s.guessed else ""))]
     issues += dropped_hedges(draft, lecture.slides)
     issues += citation_checks(draft, lecture)
     cfg = _library_config(folder)
@@ -1142,6 +1145,39 @@ def _stems(text: str) -> set[str]:
     return {w[:5] for w in screen_words(text) if len(w) >= 4}
 
 
+def lecture_documents(lecture: Lecture) -> dict[str, str]:
+    """Label -> file name of each PDF beside the lecture, labelled as match-screens labels them (session.yaml
+    `labels`). A document no screen showed (a guest's slides, shown only in the room) is a source too."""
+    import yaml
+    from ..media.screenmatch import default_label
+    out: dict[str, str] = {}
+    for folder in map(Path, _document_folders(lecture)):
+        try:
+            labels = (yaml.safe_load((folder / "session.yaml").read_text(encoding="utf-8")) or {}).get("labels") or {}
+        except (OSError, yaml.YAMLError, AttributeError):
+            labels = {}
+        for p in sorted(folder.glob("*.pdf")):
+            out.setdefault(str(labels.get(p.name) or default_label(p)), p.name)
+    return out
+
+
+def unscreened_text(draft: str, lecture: Lecture) -> str:
+    """The text of the documents the draft cites by label that no screen showed: sources for its numbers."""
+    import pymupdf
+    from ..pdftext import page_text
+    shown = {s.document for s in lecture.slides if s.document}
+    text = []
+    for label, name in lecture_documents(lecture).items():
+        if name in shown or not re.search(rf"\b{re.escape(label)}, (?:slide|page)s? \d", draft):
+            continue
+        for folder in _document_folders(lecture):
+            if (pdf := Path(folder) / name).exists():
+                with pymupdf.open(pdf) as doc:
+                    text += [page_text(pg) for pg in doc]
+                break
+    return "\n".join(text)
+
+
 def citation_checks(draft: str, lecture: Lecture) -> list[str]:
     """Citations a student could not trust. (1) A cited screen whose document page was guessed, not
     read (unless checked in session.yaml). (2) A sentence cited to pages that hold almost none of its
@@ -1151,6 +1187,8 @@ def citation_checks(draft: str, lecture: Lecture) -> list[str]:
     for s in lecture.slides:
         if s.cite and (pm := PAGE.match(s.cite)):
             docs.setdefault(pm["label"], s)
+    for label, name in lecture_documents(lecture).items():   # documents no screen showed
+        docs.setdefault(label, Slide(0, "", "", document=name))
     pages: dict[tuple[str, int], str] = {}
 
     def page_text(document: str, page: int) -> str:

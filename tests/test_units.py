@@ -912,3 +912,23 @@ def test_inline_fractions_flags_fractions_in_sentences_only():
     text = ("Holding cost is $\\frac{Q}{2}H$, and $Q/2$ is fine.\n\n$$C = \\frac{Q}{2}H$$\n\n"
             "The $4 curve below 100, the $3.5 curve, and $\\sqrt{2DS/H}$.")
     assert inline_fractions(text) == ["$\\frac{Q}{2}H$"]
+
+
+def test_missing_table_numbers_trusts_the_page_over_a_misread_screen():
+    from knowlib.handbook.maker import Slide, missing_table_numbers
+    slide = Slide(1, "0:00", "0:01", text="| 0-19 | 100 |\n| 20-39 | 95 |\n| 60- | 700 |")
+    page = "Order Quantity Price per ton 0-19 1,000 20-39 900 60- 700"
+    assert missing_table_numbers("0-19, 20-39 and 60- cost 1,000 and 900", slide, page) == ["700"]
+    assert "95" in missing_table_numbers("prices 1,000 and 900", slide)
+
+
+def test_lecture_documents_names_pdfs_by_their_session_labels(tmp_path):
+    import pymupdf
+    from knowlib.handbook.maker import Lecture, lecture_documents, unscreened_text
+    for name, words in [("Session 6.pdf", "EOQ"), ("guest.pdf", "Amazon fulfilment centres")]:
+        doc = pymupdf.open(); doc.new_page().insert_text((72, 72), words); doc.save(tmp_path / name)
+    (tmp_path / "session.yaml").write_text('labels: {"Session 6.pdf": "deck 6", "guest.pdf": "guest slides"}\n')
+    lecture = Lecture("id", "key", "Lecture 6", tmp_path)
+    assert lecture_documents(lecture) == {"deck 6": "Session 6.pdf", "guest slides": "guest.pdf"}
+    assert "Amazon" in unscreened_text("224 centres (guest slides, slide 1).", lecture)
+    assert unscreened_text("no citation here", lecture) == ""
