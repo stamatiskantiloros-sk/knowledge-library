@@ -831,6 +831,49 @@ def test_citations_are_checked_against_their_pages(tmp_path):
     assert sum("slide 2 is cited" in x and "guessed" in x for x in got) == 1   # once, not per citation
 
 
+def test_a_cited_sentence_must_find_its_numbers_on_the_cited_page(tmp_path):
+    """Lecture 7: "with four or more machines, only approximations (slide 79)" passed the word check,
+    since the slide has "three machines", "exact" and "solution", but the four was only said."""
+    from knowlib.handbook.maker import Lecture, Slide, citation_checks
+    lec = Lecture("x", "k", "T", tmp_path)
+    lec.slides = [Slide(1, "00:00", "01:00", text="Three Machines: this problem cannot generally be solved "
+                        "optimally using an efficient exact algorithm"),
+                  Slide(2, "01:00", "02:00", text="Total idle time 2 + 5 = 7 and utilisation 70,83%")]
+    draft = ("## A\n\n"
+             "With three machines the problem cannot generally be solved exactly; with four or more there is no "
+             "exact solution, only approximations (slide 1).\n"
+             "- The supply chain has two entities: a supplier and a retailer, three machines (slide 1).\n"
+             "Three definitions of machines (slide 1):\n"
+             "- Idle time 7 in total, and a utilisation of 70.83% (slide 2).\n"
+             "- Idle time 13 in total, and a utilisation of 56.67% (slide 2).\n")
+    got = [x for x in citation_checks(draft, lec) if "not on the cited" in x]
+    assert len(got) == 2
+    assert got[0].startswith("citation (slide 1): 4 in")             # "four", in words
+    assert got[1].startswith("citation (slide 2): 13, 56.67 in")     # from the other order, not this page
+
+
+def test_second_reader_findings_stay_open_until_marked(tmp_path):
+    from knowlib.handbook.maker import Lecture, reader_brief, second_reader_open
+    assert second_reader_open(tmp_path) == []                          # no reader yet: nothing open
+    (tmp_path / "second-reader.md").write_text(
+        "# Second reader\n\n- [ ] **Scheduling**: \"1 to 2\": two minutes, not one. Evidence: slide 18.\n"
+        "- [x] **Ceiling**: \"50\": fixed\n", encoding="utf-8")
+    assert second_reader_open(tmp_path) == ['**Scheduling**: "1 to 2": two minutes, not one. Evidence: slide 18.']
+    lec_dir = tmp_path / "Lecture 7"
+    lec_dir.mkdir()
+    (lec_dir / "deck.pdf").write_bytes(b"%PDF")
+    (lec_dir / "IMG_1.jpg").write_bytes(b"x")
+    brief = reader_brief(tmp_path, Lecture("x", "k", "T", lec_dir), lec_dir / "L.lecture.md", "/out/book.pdf")
+    assert "/out/book.pdf" in brief and str(lec_dir / "deck.pdf") in brief and str(lec_dir / "IMG_1.jpg") in brief
+    assert "draft" not in brief.split("Check, in this order")[0].replace("You did not write it", "")
+
+
+def test_decimal_commas_are_flagged():
+    from knowlib.handbook.maker import decimal_commas
+    text = "A utilisation of 70,83% and 56,6; 1,000 units at 47.81 and 1,250,000 in total [[slide 12]]"
+    assert decimal_commas(text) == ["56,6", "70,83%"]
+
+
 def test_page_text_keeps_subscripts():
     """A subscript is a smaller span set lower; plain text glues it on ("QBEP"). Raised marks stay."""
     import pymupdf

@@ -78,12 +78,12 @@ Slides: text or picture, never both
 7. Where a slide has its document page ("Page" line, and the page's text below the reading), the page is the source: take its text, numbers and tables from the page, complete, and use the screen only for what the lecturer showed and when. Open the image of every flagged slide, every slide with a table, formula, chart or diagram, and every slide whose text looks wrong. The image decides. List each correction in corrections.md: slide, what the text said, what the image shows.
 
 Accuracy
-8. Copy every number, formula and table exactly. Do not compute, count or total anything that was not shown or said. Use LaTeX for formulas and Markdown tables with the same number of cells in every row. Keep the slide's notation, in running text too: the page text writes a subscript after an underscore (Q_BEP), so write $Q_{BEP}$, never QBEP; a transcript writes notation as it sounds, so take it from the page or the image. A fraction inside a sentence prints tiny and leaves gaps: write a short ratio with a slash ($Q/2$, $D/Q$), and put any formula or calculation with a fraction on its own line ($$...$$), the sentence before it ending in a colon.
+8. Copy every number, formula and table exactly. Do not compute, count or total anything that was not shown or said. Use LaTeX for formulas and Markdown tables with the same number of cells in every row. Name and write things the same way throughout the book: if one table writes J1, every table does, even where a slide writes 1; decimals take a point (70.83%), even where a slide writes a comma. Keep the slide's notation, in running text too: the page text writes a subscript after an underscore (Q_BEP), so write $Q_{BEP}$, never QBEP; a transcript writes notation as it sounds, so take it from the page or the image. A fraction inside a sentence prints tiny and leaves gaps: write a short ratio with a slash ($Q/2$, $D/Q$), and put any formula or calculation with a fraction on its own line ($$...$$), the sentence before it ending in a colon.
 9. State things exactly as strongly as the source does: keep its hedges and its wording of degree ("that's a problem", not "it fails"; "can", "often", "may"). Do not upgrade an example into a rule or a reason into a definition.
 10. Keep the lecturer's scope and qualifiers. "In general X, but not when Y" stays that, never "not X". A remark about one setting (personal life, one company, one example) is not stretched to another (business, every company). A number stays with what it was said about: "7 or 8 of 10 decisions in personal life involve money" does not become a claim about decisions at work.
 11. Where the lecturer contradicts a slide, a course document or something said earlier (a grade weight that differs from the syllabus), give both, each with its source, and point the student to the document. Do not silently pick one.
 12. Leave out what is incomplete: a name, reference or point the recording lost or garbled is dropped, not reported with a note about the gap.
-13. If the lecturer says something wrong, keep it and add a note saying so, plainly.
+13. If the lecturer says something wrong, keep it and add a note saying so, plainly. A slip the lecture itself puts right is different: where a figure or argument said once disagrees with the slide or with the lecturer's own later version (a cap of 50 at one point; "I save 80, so it is not a problem to give you 30" later), write the version that holds, check it against the slide, and log the slip in corrections.md.
 14. Add knowledge from outside the lecture only where a student would otherwise trip: a line starting "> **Note (not from class):**", one or two sentences, naming its source; for a book, also its page, from the `<!-- page N (pdf M) -->` line above the passage (N is the printed page). The passages below are the closest matches only: search all the course materials, listed at the end, to find and verify a note.
 15. A slide marked "Not discussed in the recording" was not taught in what was recorded: leave it out. Where a section cannot make sense without it, say in one line that it was shown but not discussed.
 
@@ -99,11 +99,36 @@ Style
 
 
 Check before finishing
-22. Check the draft claim by claim against its sources: for each claim find the transcript passage (its time) or the slide it comes from and read it again. Fix or remove anything the passage does not say, or says less strongly, more narrowly or about something else. Check every number with what it was said about, and every place the lecturer and a document disagree (rule 11).
+22. Check the draft claim by claim against its sources: for each claim find the transcript passage (its time) or the slide it comes from and read it again. Fix or remove anything the passage does not say, or says less strongly, more narrowly or about something else. Check every number with what it was said about, and every place the lecturer and a document disagree (rule 11). Check every explanation in words against the worked example beside it: the words must give the example's numbers (if a 2-minute job is written 1-2, minute 1 is not "1 to 2"). A rule taken from one example must hold for every other example in the book; otherwise give its scope (a tie on the same machine).
 23. The finish step lists, under "To check" in review.md, sentences with absolute words (always, never, every, only, not...) whose source passage hedges. Reread each passage and fix the sentence, or leave it if the lecturer said it that strongly, then finish again.
 24. A "Speech check" line under what was said marks a passage that a second speech model heard differently, on a name, a number or a negation. Take neither version on trust: confirm the word from a slide or document. If nothing confirms it, leave the detail out or write the point without it, and say so in corrections.md.
+25. When the finish step lists nothing under "To check", start the second reader: a fresh agent that has seen neither this brief nor the draft, given only reader.md from this folder as its task. It checks the finished book against the sources and writes second-reader.md, one "- [ ]" line per problem. Check each against its evidence yourself: fix the draft and mark the line "- [x] ... fixed", or mark it "- [x] ... rejected: <why>". Then finish again; open lines are listed under "To check".
 
 When done, run: knowlib handbook --finish --output <the folder above this one>"""
+
+READER_BRIEF = """You are the second reader of a study handbook made from one recorded lecture. You did not write it. Read it as a careful student who will be examined on it, and check it line by line against its sources. Find what is wrong; do not rewrite the book.
+
+The handbook: {pdf}
+Its text: {book}
+Sources:
+- The lecture's documents (the slides as shown, and other course files beside them): {documents}
+- What was said, with times, and what each screen showed: {transcript}
+- Board photos: {photos}
+
+Check, in this order:
+1. Every number and calculation: recompute it from its inputs in the source.
+2. Every citation ("deck 7, slide 24", a time in class): open that page or passage. Does it state the sentence, numbers included? A point that was only said must not cite a slide.
+3. Every explanation and rule against the worked example beside it and against every other example in the book. Do the words give the example's numbers? Is a rule stated more broadly than it was taught?
+4. Reasoning: claims that contradict each other, and a slip by the lecturer copied as fact where the slide or the lecturer's own later words give the version that holds.
+5. Scope: anything not taught in this lecture, and anything stated more or less strongly than the source says it.
+6. Consistency: the same thing named, labelled and formatted the same way throughout (labels, decimal points, units).
+
+Report only what a source shows: quote it, with its page or time. A figure the book redrew is checked against the slide it replaces. Name no one from the room (students, guests, staff), and refer to the lecturer as the book does, without he or she. Change no file except the one below.
+
+Write {out}: a "# Second reader" heading, then one line per problem, errors first, then minor points:
+- [ ] **<section>**: "<the book's words>": <what is wrong>. Evidence: <page or time, quoted>.
+If you find nothing, write "- None found." Reply with the number of problems."""
+
 
 TABLE_PROMPT = """{text}
 
@@ -874,6 +899,29 @@ def finish(output: Path) -> list[dict]:
     return results
 
 
+def board_photos(lecture: Lecture) -> list[Path]:
+    """Photos beside the lecture (the board, a handout): the second reader checks the book against them."""
+    return sorted(p for p in Path(lecture.folder).iterdir()
+                  if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".heic"} and not p.name.startswith("."))
+
+
+def reader_brief(out: Path, lecture: Lecture, md: Path, pdf: str) -> str:
+    """The second reader's task: the finished book and its sources, and nothing of how it was written."""
+    docs = []
+    for name in lecture_documents(lecture).values():
+        docs += [str(p) for p in (Path(f) / name for f in _document_folders(lecture)) if p.exists()][:1]
+    return READER_BRIEF.format(pdf=pdf, book=out / "handbook.md", documents="; ".join(docs) or "none",
+                               transcript=md, photos="; ".join(map(str, board_photos(lecture))) or "none",
+                               out=out / "second-reader.md")
+
+
+def second_reader_open(out: Path) -> list[str]:
+    """The second reader's findings not yet fixed or rejected ("- [ ]" lines of second-reader.md)."""
+    f = out / "second-reader.md"
+    lines = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+    return [l[5:].strip() for l in lines if l.startswith("- [ ]")]
+
+
 def finish_lecture(out: Path, meta: dict) -> dict:
     folder = Path(meta["folder"])
     lecture = parse_source(folder, meta["source_id"], meta["key"])
@@ -888,8 +936,10 @@ def finish_lecture(out: Path, meta: dict) -> dict:
     issues += [f"slide {s.n}: table numbers not in the text: {', '.join(lost)}" for s in lecture.slides
                if f"[[slide {s.n}]]" not in draft and (lost := missing_table_numbers(
                    shown, s, document_page(lecture, s) if s.document and s.page and not s.guessed else ""))]
+    issues += [f"decimal comma: {n}: write {n.replace(',', '.')}, as in the rest of the book" for n in decimal_commas(draft)]
     issues += dropped_hedges(draft, lecture.slides)
     issues += citation_checks(draft, lecture)
+    issues += [f"second reader: {x}" for x in second_reader_open(out)]
     cfg = _library_config(folder)
     hb = cfg.get("handbook") or {}
     book = _place_figures(draft, lecture.slides, lecture, out, issues, hb.get("redraw_slides", True))
@@ -906,6 +956,8 @@ def finish_lecture(out: Path, meta: dict) -> dict:
                corrections.read_text(encoding="utf-8").strip() if corrections.exists() else "None."]
     review += ["", "## Slides the OCR check flagged", ""]
     review += [f"- Slide {s.n} ({s.start})" for s in flagged] or ["None."]
+    if (reader := out / "second-reader.md").exists():
+        review += ["", "## Second reader", "", reader.read_text(encoding="utf-8").split("\n", 1)[-1].strip()]
     (out / "review.md").write_text("\n".join(review) + "\n", encoding="utf-8")
     made = 0
     if hb.get("source_links", True):                       # after the checks: they read the book as it is shared
@@ -913,9 +965,12 @@ def finish_lecture(out: Path, meta: dict) -> dict:
         linked, made = link_sources(book, documents(lecture.slides, _document_folders(lecture), out))
         if made:
             (out / "handbook.md").write_text(linked, encoding="utf-8")
+    pdf = _export(out, cfg, _library_root(folder), title=lecture.title, date=lecture.date, body=book)
+    md = folder if folder.suffix == ".md" else folder / "source.md"
+    (out / "reader.md").write_text(reader_brief(out, lecture, md, str(pdf)), encoding="utf-8")
     return {"lecture": lecture.title, "issues": len(issues), "flagged": len(flagged), "source_links": made,
-            "output": str(out), "pdf": _export(out, cfg, _library_root(folder), title=lecture.title,
-                                               date=lecture.date, body=book)}
+            "output": str(out), "pdf": pdf, "second_reader": "done" if (out / "second-reader.md").exists()
+            else "not yet: give reader.md to a fresh agent"}
 
 
 def _document_folders(lecture: Lecture) -> list[Path]:
@@ -1139,6 +1194,40 @@ def _slides_of(section: str) -> set[int]:
 CITED = re.compile(r"\((?P<inner>[^()]*\b[Ss]lides? \d[^()]*)\)")
 SUPPORT_MIN = 0.2       # share of a claim's words that the cited pages must hold
 SUPPORT_WORDS = 3       # ... unless they hold at least this many of them
+NUMBER_WORDS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split()) if i >= 2}   # "one" is a pronoun too
+NUMBER_WORDS |= {w: str(10 * i) for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
+def stated_numbers(text: str) -> set[str]:
+    """The numbers a text states, in digits or in words ("four or more machines"): "70,83%" and "70.83 %"
+    are the same number, and "J1" or "M2" are names, not numbers."""
+    found = {n.rstrip("%") for n in numbers(text)}
+    found |= {NUMBER_WORDS[w] for w in re.findall(r"[a-z]+", text.lower()) if w in NUMBER_WORDS}
+    return found
+
+
+def claimed_numbers(sentence: str, introduces_list: bool = False) -> set[str]:
+    """The numbers a cited sentence claims: every number of two or more digits, like the numbers check,
+    and a number in words ("four or more machines"), except a count of items the sentence lists itself
+    ("two entities: a supplier and a retailer", "Three definitions (slide 3):") or a name ("the
+    three-machines example")."""
+    found = {n.rstrip("%") for n in numbers(sentence) if len(n.rstrip("%")) > 1}
+    if not introduces_list:
+        found |= {NUMBER_WORDS[m[1]] for m in re.finditer(r"(?<![\w-])([a-z]+)(?![\w-])", sentence.lower())
+                  if m[1] in NUMBER_WORDS and ":" not in sentence[m.end():]}
+    return found
+
+
+def last_sentence(text: str) -> str:
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z\"“*(])", text.strip())[-1]
+
+
+def decimal_commas(text: str) -> list[str]:
+    """Numbers written with a decimal comma (70,83%), copied from a slide in that style. The book writes
+    a point (47.81), so a reader never wonders whether 70,83 means seventy thousand."""
+    prose = re.sub(r"\[\[slide \d+\]\]", "", text)
+    return sorted(set(re.findall(r"(?<![\w.,])\d+,\d{1,2}(?![\d,])%?", prose)))
 
 
 def _stems(text: str) -> set[str]:
@@ -1208,7 +1297,7 @@ def citation_checks(draft: str, lecture: Lecture) -> list[str]:
         for start, end, inner in cites:
             claim = re.sub(r"^\s*[-*\d.]+\s+", "", line[prev:start]).replace("**", "")
             prev = end
-            held, named = set(), []
+            held, named, held_numbers = set(), [], set()
             for part in inner.split(";"):
                 part = part.strip()
                 if pm := PAGE_CITE.fullmatch(part):
@@ -1216,6 +1305,7 @@ def citation_checks(draft: str, lecture: Lecture) -> list[str]:
                     for a, b in re.findall(r"(\d+)(?:–(\d+))?", pm["runs"]):
                         for n in range(int(a), int(b or a) + 1):
                             held |= _stems(page_text(s.document, n)) if s else set()
+                            held_numbers |= stated_numbers(page_text(s.document, n)) if s else set()
                     named.append(part)
                     continue
                 for a, b in re.findall(r"(\d+)(?:\s*[–-]\s*(\d+))?", re.sub(r"^[Ss]lides?\s*", "", part)):
@@ -1228,11 +1318,17 @@ def citation_checks(draft: str, lecture: Lecture) -> list[str]:
                             out.append(f"slide {n} is cited, but its page ({s.cite}) was guessed ({s.how}), not read: "
                                        f"compare {s.frame} with the page and set it in session.yaml screen_pages")
                         held |= _stems(s.text if not s.from_ocr else "")
+                        held_numbers |= stated_numbers(s.text)
                         if s.cite:
                             held |= _stems(page_text(s.document, s.page))
+                            held_numbers |= stated_numbers(page_text(s.document, s.page))
                         named.append(f"slide {n}")
             if sources_line or not named:
                 continue
+            sentence = last_sentence(claim)
+            if lost := sorted(claimed_numbers(sentence, line[end:].lstrip().startswith(":")) - held_numbers):
+                out.append(f"citation ({inner}): {', '.join(lost)} in \"{sentence.strip()[:160]}\" is not on the cited "
+                           "pages: cite a page only for what it shows; a number that was only said has no citation")
             want = _stems(claim)
             if len(want) < 4:
                 continue
