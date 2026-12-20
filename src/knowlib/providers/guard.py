@@ -9,6 +9,7 @@ they do when a model fails: OCR text, or the agent reads the image).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 import subprocess
@@ -84,12 +85,15 @@ def local_text(image: Path, cfg: dict) -> str:
 class PrivacyGuard(VisionProvider):
     """Wraps a remote provider; everything else is passed through to it."""
 
-    def __init__(self, inner: VisionProvider, cfg: dict):
+    def __init__(self, inner: VisionProvider, cfg: dict, keep: Path | None = None):
+        """keep: a folder that outlives the run, for masked copies whose paths must stay the same
+        (the session's subagents answer a job, keyed by its image paths, in a later run)."""
         self.inner, self.cfg = inner, cfg
         self.names = privacy.names(cfg)                # masked in images and replaced in text
         self.spoken_only = privacy.spoken_only(cfg)    # replaced only where people speak
         self._sendable: dict[str, Path] = {}
-        self._tmp = Path(tempfile.mkdtemp(prefix="knowlib-masked-"))
+        self._keep = keep
+        self._tmp = keep or Path(tempfile.mkdtemp(prefix="knowlib-masked-"))
 
     def __getattr__(self, name):
         return getattr(self.__dict__["inner"], name)
@@ -110,7 +114,11 @@ class PrivacyGuard(VisionProvider):
             return Path(image)
         from PIL import Image, ImageDraw
         self._tmp.mkdir(parents=True, exist_ok=True)   # close() removes it; the provider cache reuses this guard
-        out = self._tmp / f"{len(self._sendable):04d}-{Path(image).stem}.png"
+        if self._keep:
+            tag = hashlib.sha256(str(Path(image).resolve()).encode()).hexdigest()[:12]
+            out = self._tmp / f"{tag}-{Path(image).stem}.png"
+        else:
+            out = self._tmp / f"{len(self._sendable):04d}-{Path(image).stem}.png"
         with Image.open(image) as im:
             im = im.convert("RGB")
             draw = ImageDraw.Draw(im)
@@ -130,5 +138,6 @@ class PrivacyGuard(VisionProvider):
 
     def close(self) -> None:
         self.inner.close()
-        shutil.rmtree(self._tmp, ignore_errors=True)
+        if not self._keep:
+            shutil.rmtree(self._tmp, ignore_errors=True)
         self._sendable.clear()                          # the masked copies are gone with the folder

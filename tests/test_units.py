@@ -912,3 +912,20 @@ def test_inline_fractions_flags_fractions_in_sentences_only():
     text = ("Holding cost is $\\frac{Q}{2}H$, and $Q/2$ is fine.\n\n$$C = \\frac{Q}{2}H$$\n\n"
             "The $4 curve below 100, the $3.5 curve, and $\\sqrt{2DS/H}$.")
     assert inline_fractions(text) == ["$\\frac{Q}{2}H$"]
+
+
+def test_a_saved_grouping_is_reused_for_the_same_frames_and_settings(tmp_path):
+    from knowlib.media.frames import Candidate, Frame, grouping_key, load_candidates, save_candidates
+    frames = [Frame(path=tmp_path / f"f_{i:06d}.jpg", t=float(i)) for i in range(6)]
+    vc = {"fps": 1, "phash_threshold": 6}
+    cands = [Candidate(0, 0.0, 3.0, frames[:3], [frames[0], frames[2]]), Candidate(1, 3.0, 6.0, frames[3:], [frames[4]])]
+    path = tmp_path / "candidates.json"
+    save_candidates(cands, {"groups": 2}, path, grouping_key(frames, vc))
+    got, stats = load_candidates(frames, vc, path)
+    assert [(c.index, [f.path.name for f in c.samples]) for c in got] == \
+        [(0, ["f_000000.jpg", "f_000002.jpg"]), (1, ["f_000004.jpg"])]
+    assert stats == {"groups": 2} and got[1].frames[0] is frames[3]
+    assert load_candidates(frames, {**vc, "phash_threshold": 8}, path) is None      # other settings: group again
+    assert load_candidates(frames[:5], vc, path) is None                            # other frames: group again
+    save_candidates(cands, {}, path)                                                # saved before keys existed
+    assert load_candidates(frames, vc, path) is None

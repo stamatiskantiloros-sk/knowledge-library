@@ -19,7 +19,8 @@ from .. import progress
 from ..config import session_config
 from ..contract import SourceRecord, SourceWriter, hash_many, make_id, stage
 from ..media import align as align_mod
-from ..media.frames import extract_frames, group_frames, resized_copy, save_candidates
+from ..media.frames import (extract_frames, group_frames, grouping_key, load_candidates, resized_copy,
+                            save_candidates)
 from ..media.ocr import crosscheck, recheck_without_recurring
 from ..media.select import caption_kept, fill_text_from_ocr, fmt_ts, kept_to_json, match_frame_to_text, select
 from ..media.session import assemble, join_parts
@@ -212,8 +213,12 @@ class MediaSessionIngestor(Ingestor):
                     if p["match"] < 0.15:
                         flags.append(f"{p['video'].name}: its sound did not match {p['part']}'s audio "
                                      f"(match {p['match']}); its frames are placed assuming both started together")
-            cands, dedup_stats = group_frames(frames, vc)
-            save_candidates(cands, dedup_stats, work / "candidates.json")
+            saved = load_candidates(frames, vc, work / "candidates.json")
+            if saved:                                  # frames redacted by an earlier run keep their groups
+                cands, dedup_stats = saved
+            else:
+                cands, dedup_stats = group_frames(frames, vc)
+                save_candidates(cands, dedup_stats, work / "candidates.json", grouping_key(frames, vc))
             pipeline["frames"] = stage("ffmpeg", fps=vc["fps"], resolution="native")
             pipeline["dedup"] = {"tool": "phash+ssim", "phash_threshold": vc["phash_threshold"],
                                  "ssim_threshold": vc["ssim_threshold"] if vc.get("ssim_check") else None,
