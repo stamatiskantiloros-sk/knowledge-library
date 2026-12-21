@@ -397,6 +397,37 @@ def test_write_notes_writes_a_note_from_a_lecture(library, monkeypatch):
     assert 'Call the speaker "the professor"' in prompts[1] and "lecturer" not in prompts[1].split("Material:")[0]
 
 
+
+def test_write_notes_keeps_the_draft_when_the_revision_is_not_a_note(library, monkeypatch):
+    """A model that finds nothing to fix may answer with an explanation: that must not replace the note."""
+    from knowlib import writenotes
+    (library / "sources" / "lecture-2").mkdir()
+    (library / "sources" / "lecture-2" / "source.md").write_text(TALK)
+    m = json.loads((library / "manifest.json").read_text())
+    m["entries"]["lecture-2"] = {"source_id": "lecture-2", "status": "done", "updated_at": "2026-11-01T10:00:00"}
+    (library / "manifest.json").write_text(json.dumps(m))
+    plan = library / "notes" / "_plan.md"
+    plan.write_text("## A. Lecture 2\nSources: lecture-2\n- working-capital — working capital in the lecture\n")
+    draft = ("---\ntitle: Working capital\naliases: []\nsources: [lecture-2]\nupdated: 2026-11-20\n---\n"
+             "# Working capital\n\nSummary [@lecture-2, slide 2, 02:30].\n\n## Key points\n"
+             "- Receivables and inventory tie up money [@lecture-2, slide 9, 02:30].\n")
+
+    class Fake:
+        model, is_local, last_finish = "fake", False, "stop"
+
+        def generate(self, images, prompt, **kw):
+            if prompt.startswith("Below is a topic note"):
+                return "I checked the flagged citation and it is correct, so there is nothing to change."
+            return draft
+
+        def close(self):
+            pass
+    monkeypatch.setattr(writenotes, "get_vision_provider", lambda section, cfg: Fake())
+    done = writenotes.run(library, plan, themes_wanted=[], notes_wanted=[], writer={"backend": "fake"}, force=False)
+    assert done == ["working-capital"]
+    assert (library / "notes" / "working-capital.md").read_text() == draft
+
+
 class FakeWriter:
     """Stands in for the writer: records the prompt and returns a fixed revision."""
     backend, model, is_local, last_finish = "fake", "fake-writer", True, "stop"
