@@ -109,7 +109,13 @@ def get_vision_provider(section: dict, cfg: dict) -> VisionProvider:
         if cfg.get("local_only"):
             raise LocalOnlyViolation("local_only is set; refusing to send frames through the session.")
         from .agent import AgentProvider
-        return AgentProvider(section, Path(cfg["agent_dir"]))
+        agent: VisionProvider = AgentProvider(section, Path(cfg["agent_dir"]))
+        if (cfg.get("privacy") or {}).get("check_remote", True):
+            # The session's subagents are off this machine too. Masked copies are kept under the agent
+            # folder with stable names, because a job is keyed by its image paths and answered in a later run.
+            from .guard import PrivacyGuard
+            agent = PrivacyGuard(agent, cfg, keep=Path(cfg["agent_dir"]) / "masked")
+        return agent
     if backend == "chain":
         key = (backend, tuple(section.get("chain") or ()), section.get("max_tokens"), section.get("reasoning_effort"))
     if key in _CACHE:

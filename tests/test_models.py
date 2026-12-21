@@ -334,6 +334,32 @@ def test_remote_models_get_redacted_prompts_and_masked_images(tmp_path, monkeypa
         srv.close()
 
 
+def test_session_subagents_get_masked_images_that_keep_their_paths(tmp_path, monkeypatch):
+    from PIL import Image
+    from knowlib.providers import agent, base, guard
+    cfg = {"privacy": {"names": ["Jane Roe"]}, "ocr_crosscheck": {}, "agent_dir": str(tmp_path / "agent")}
+    img = tmp_path / "frame.png"
+    Image.new("RGB", (200, 100), "white").save(img)
+    monkeypatch.setattr(guard, "local_lines", lambda p, c: [("Jane Roe", (10, 60, 150, 80))] if p == img else [])
+    jobs = []
+    for _ in range(2):                                   # one run lists the job, a later one reads the answer
+        base._CACHE.clear()
+        prov = base.get_vision_provider({"backend": "agent", "agent_model": "haiku"}, cfg)
+        assert isinstance(prov, guard.PrivacyGuard) and prov.backend == "agent"
+        with pytest.raises(agent.AgentPending):
+            prov.generate([img], "Jane Roe presents. Read the frame.")
+        (job,) = agent._waiting.pop(Path(cfg["agent_dir"])).values()
+        jobs.append(job)
+        prov.close()
+    assert jobs[0]["id"] == jobs[1]["id"]                # the same job both times, so its answer is found
+    assert "Jane" not in jobs[0]["prompt"]
+    (sent,) = jobs[0]["images"]
+    assert Path(sent).parent == tmp_path / "agent" / "masked" and Path(sent).exists()   # kept after close()
+    with Image.open(sent) as m:
+        assert m.getpixel((80, 70)) == (0, 0, 0)
+    base._CACHE.clear()
+
+
 def test_openrouter_data_policy_follows_the_library_privacy_setting():
     from knowlib.providers.openai_compat import with_data_policy
     sec = models.parse_spec("openrouter:vendor/m")

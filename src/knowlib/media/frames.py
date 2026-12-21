@@ -201,5 +201,35 @@ def resized_copy(src: Path, dest: Path, max_px: int) -> Path:
     return dest
 
 
-def save_candidates(cands: list[Candidate], stats: dict, path: Path) -> None:
-    path.write_text(json.dumps({"stats": stats, "candidates": [c.to_dict() for c in cands]}, indent=1))
+GROUPING_KEYS = ("phash_threshold", "phash_size", "ssim_width", "ssim_threshold", "ssim_check", "fps", "min_group_s",
+                 "camera_change_ratio", "talking_head_interval_s", "samples_per_candidate")
+
+
+def grouping_key(frames: list[Frame], vc: dict) -> str:
+    """What a grouping depends on: the frames (by name and time) and the grouping settings."""
+    import hashlib
+    raw = json.dumps([[f.path.name, round(f.t, 3)] for f in frames] + [{k: vc.get(k) for k in GROUPING_KEYS}])
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def save_candidates(cands: list[Candidate], stats: dict, path: Path, key: str | None = None) -> None:
+    path.write_text(json.dumps({"key": key, "stats": stats, "candidates": [c.to_dict() for c in cands]}, indent=1))
+
+
+def load_candidates(frames: list[Frame], vc: dict, path: Path) -> tuple[list[Candidate], dict] | None:
+    """The grouping an earlier run saved for the same frames and settings, or None. Redaction blacks out
+    lines in the frame files after grouping, so grouping them again can split them differently, and the
+    readings the session answered (keyed by each group's sample frames) would no longer be found."""
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text())
+    if not data.get("key") or data["key"] != grouping_key(frames, vc):
+        return None
+    by_name = {f.path.name: f for f in frames}
+    try:
+        cands = [Candidate(index=c["index"], start=c["start"], end=c["end"],
+                           frames=[by_name[n] for n in c["frames"]], samples=[by_name[n] for n in c["samples"]])
+                 for c in data["candidates"]]
+    except KeyError:
+        return None
+    return cands, data.get("stats") or {}

@@ -25,7 +25,7 @@ from PIL import Image
 
 from .. import progress
 from ..providers import get_vision_provider, release_all
-from ..providers.agent import AgentPending
+from ..providers.agent import AgentPending, stop_if_waiting
 from ..providers.openai_compat import NotEnoughMemory
 from .frames import Candidate, _small, resized_copy, tiles
 from .ocr import BACKENDS, crosscheck, normalize
@@ -209,9 +209,15 @@ def select(cands: list[Candidate], segs: list[dict], provider, cfg: dict, work: 
     reader = provider
     if split and fs.get("transcribe_model"):
         # all decisions first, so only one model is in memory at a time
+        pending = False
         for n, c in enumerate(cands, 1):
             progress.stage("decisions", n, len(cands))
-            decide(c)
+            try:
+                decide(c)
+            except AgentPending:                # the session answers every decision, then the run goes on
+                pending = True
+        if pending:
+            stop_if_waiting(Path(cfg["agent_dir"]))
         release_all()
         reader = get_vision_provider({**fs, **fs["transcribe_model"]}, cfg)
     hard = None
@@ -243,10 +249,13 @@ def select(cands: list[Candidate], segs: list[dict], provider, cfg: dict, work: 
             tkey = f"tiles:{best.path.name}:{model_tag}"
             if tkey not in cache:
                 crops = tiles(best.path, work / "tiles", int(vc.get("tile_px", 1344)), float(vc.get("tile_overlap", 0.12)))
-                cache[tkey] = provider.generate(crops, TILE_PROMPT).strip()
-                cache_path.write_text(json.dumps(cache, ensure_ascii=False))
+                try:
+                    cache[tkey] = provider.generate(crops, TILE_PROMPT).strip()
+                    cache_path.write_text(json.dumps(cache, ensure_ascii=False))
+                except AgentPending:            # listed for the session; read on the next run
+                    pass
                 stats["calls"] += 1
-            if cache[tkey]:
+            if cache.get(tkey):
                 text, text_source = cache[tkey], "vlm-tiled-native"
                 stats["tiled"] += 1
         elif split:
