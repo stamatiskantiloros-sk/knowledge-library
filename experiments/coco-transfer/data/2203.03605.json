@@ -1,0 +1,17 @@
+{
+  "arxiv": "2203.03605",
+  "version": 4,
+  "sha256": "2cda48e74a49e3552aedbf61bc6436767ed3867cb710bbd2b79e48624fd66126",
+  "page": 12,
+  "table": 1,
+  "rows": [
+    {"label": "Faster R-CNN 5scale", "x": 379, "y": 224},
+    {"label": "DETR DC5", "x": 155, "y": 43},
+    {"label": "DAB-DETR DC5", "x": 380, "y": 192},
+    {"label": "Dynamic DETR 5scale", "x": 429, "y": 246},
+    {"label": "Dynamic Head 5scale", "x": 430, "y": 247},
+    {"label": "DN-Deformable-DETR 4scale", "x": 434, "y": 248},
+    {"label": "DINO 4scale", "x": 490, "y": 320},
+    {"label": "DINO 5scale", "x": 494, "y": 323}
+  ]
+}
