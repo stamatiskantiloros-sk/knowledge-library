@@ -1,0 +1,17 @@
+{
+  "arxiv": "2010.04159",
+  "version": 4,
+  "sha256": "9bbba0cd4474e8e5e936187be81c93b938d2ce567bed38aee0ac262dc97dd7e2",
+  "page": 8,
+  "table": 1,
+  "rows": [
+    {"label": "Faster R-CNN FPN 109e", "x": 420, "y": 266},
+    {"label": "DETR 500e", "x": 420, "y": 205},
+    {"label": "DETR DC5 500e", "x": 433, "y": 225},
+    {"label": "DETR DC5 50e", "x": 353, "y": 152},
+    {"label": "DETR DC5+ 50e", "x": 362, "y": 163},
+    {"label": "Deformable DETR 50e", "x": 438, "y": 264},
+    {"label": "Deformable DETR refine 50e", "x": 454, "y": 268},
+    {"label": "Deformable DETR two-stage 50e", "x": 462, "y": 288}
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "arxiv": "2108.06152",
+  "version": 3,
+  "sha256": "cbc2464242a443de8f68271dacae718d9f0b8e7808f788e5bf8de92e442b50a1",
+  "page": 6,
+  "table": 1,
+  "rows": [
+    {"label": "DETR R50 500e", "x": 420, "y": 205},
+    {"label": "DETR R50 50e", "x": 349, "y": 144},
+    {"label": "Conditional DETR R50 50e", "x": 409, "y": 208},
+    {"label": "Conditional DETR R50 75e", "x": 421, "y": 216},
+    {"label": "Conditional DETR R50 108e", "x": 430, "y": 227},
+    {"label": "DETR DC5 R50 500e", "x": 433, "y": 225},
+    {"label": "DETR DC5 R50 50e", "x": 367, "y": 154},
+    {"label": "Conditional DETR DC5 R50 50e", "x": 438, "y": 240},
+    {"label": "Conditional DETR DC5 R50 75e", "x": 445, "y": 244},
+    {"label": "Conditional DETR DC5 R50 108e", "x": 451, "y": 253},
+    {"label": "DETR R101 500e", "x": 435, "y": 219},
+    {"label": "DETR R101 50e", "x": 369, "y": 155},
+    {"label": "Conditional DETR R101 50e", "x": 428, "y": 217},
+    {"label": "Conditional DETR R101 75e", "x": 437, "y": 233},
+    {"label": "Conditional DETR R101 108e", "x": 445, "y": 236},
+    {"label": "DETR DC5 R101 500e", "x": 449, "y": 237},
+    {"label": "DETR DC5 R101 50e", "x": 386, "y": 172},
+    {"label": "Conditional DETR DC5 R101 50e", "x": 450, "y": 261},
+    {"label": "Conditional DETR DC5 R101 75e", "x": 456, "y": 255},
+    {"label": "Conditional DETR DC5 R101 108e", "x": 459, "y": 272},
+    {"label": "Deformable DETR R50 SS 50e", "x": 394, "y": 206},
+    {"label": "UP-DETR R50 150e", "x": 405, "y": 190},
+    {"label": "UP-DETR R50 300e", "x": 428, "y": 208},
+    {"label": "Deformable DETR DC5 R50 SS 50e", "x": 415, "y": 241}
+  ]
+}
