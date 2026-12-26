@@ -1,15 +1,10 @@
-"""COCO extraction guards and the offline seven-paper reproduction."""
+"""COCO extraction guards and offline hypothesis testing."""
 
-import csv
 import hashlib
-import json
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from knowlib.research import coco
+from knowlib.research import coco, loop
 
 TABLE = """Table 1. Models
 Model Epoch AP AP50 AP75 APS APM APL
@@ -71,19 +66,40 @@ def test_pinned_pdf_round_trip(monkeypatch, tmp_path):
         coco.extract(pdf, mapping, AID)
 
 
-def test_public_reproduction_runs_without_packages(tmp_path):
-    runner = Path(__file__).resolve().parents[1] / "experiments" / "coco-transfer" / "run.py"
-    csv_path = tmp_path / "ledger.csv"
-    command = [sys.executable, "-I", "-S", str(runner), "--pairs", str(csv_path)]
-    report = json.loads(subprocess.check_output(command, cwd=tmp_path))
-    assert report["margin_ticks"] == 48 and report["verdict"] == "survived"
-    assert report["systems_including_repeats"] == 124 and report["papers"] == 7
-    assert report["totals"]["all_rows"]["eligible"] == 158
-    assert report["exploratory"]["distinct_pairs"] == 372
-    with csv_path.open(newline="") as stream:
-        pairs = list(csv.DictReader(stream))
-    assert len(pairs) == 400
-    assert sum(int(p["change"]) < 0 for p in pairs) == 33
-    eligible = [r for r in pairs if int(r["gain"]) >= 48]
-    assert len(eligible) == 97 and min(int(p["change"]) for p in eligible) == 22
-    assert subprocess.run(command, cwd=tmp_path, capture_output=True, check=False).returncode != 0
+def test_extracted_metrics_feed_frozen_test(monkeypatch, tmp_path):
+    other = "2102.45678"
+    plan = {
+        "x": "AP",
+        "y": "small-object AP",
+        "budget": 2,
+        "patience": 1,
+        "development": [{"arxiv": AID, "cost": 1}],
+        "holdout": [{"arxiv": other, "cost": 1}],
+    }
+
+    def page(data, index):
+        aid = data.decode().split()[-1]
+        if index == 1:
+            return f"arXiv:{aid}v1"
+        return TABLE if aid == AID else TABLE.replace("43.9", "44.0").replace("20.1", "19.2")
+
+    def read(aid):
+        path = tmp_path / f"{aid}.pdf"
+        data = f"%PDF-1.6 {aid}".encode()
+        path.write_bytes(data)
+        source = {
+            "arxiv": aid,
+            "version": 1,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "page": 2,
+            "table": 1,
+            "labels": ["A", "B"],
+        }
+        return coco.extract(path, source, aid)
+
+    monkeypatch.setattr(coco, "_page", page)
+    freezes = []
+    result = loop.study(plan, read, freeze=freezes.append)
+    assert freezes[0]["margin"] == 30
+    assert result["verdict"] == "refuted"
+    assert result["holdout"][0]["primary"]["witness"]["gain"] == 30

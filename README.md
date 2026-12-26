@@ -229,7 +229,7 @@ The PDF has two columns in the library's theme, with figures redrawn as searchab
 
 | Document | Covers |
 | --- | --- |
-| [COCO detector experiment](experiments/coco-transfer/) | A reproducible test of when gains in overall precision carry over to small objects, with evidence from seven papers. |
+| [MS COCO small-object detection audit](https://github.com/stamatiskantiloros-sk/coco-small-object-detection-audit) | Standalone study of seven papers with 400 detector comparisons, source tables and a Python reproducer. |
 | [docs/adversarial-review.md](docs/adversarial-review.md) | the checks: what produces and what checks each output, the evidence behind them, and what they cannot catch |
 | [docs/system-design.md](docs/system-design.md) | how ingestion works and why, in enough detail to rebuild it |
 | [docs/handbook-design.md](docs/handbook-design.md) | the handbook creator |
